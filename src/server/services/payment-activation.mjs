@@ -11,7 +11,7 @@ import {
   activationState,
   activationConsentVersion,
   activationEvents,
-  safeOnboardingUrl,
+  activationDocumentLink,
 } from "../domain/payment-activation.mjs";
 
 const hash = (value) => createHash("sha256").update(value).digest("hex");
@@ -163,7 +163,10 @@ async function dto(shop) {
       row?.environment || legacy?.environment || root?.environment || "sandbox",
     profile: row ? JSON.parse(decryptSecret(row.profile_secret)) : {},
     step: row?.step || 0,
-    documents: details.documents || [],
+    documents: (details.documents || []).map((doc) => ({
+      ...doc,
+      ...activationDocumentLink(doc.url, doc.url_expires_at),
+    })),
     checks: details.checks || null,
     checked_at: row?.checked_at || null,
     retry_after: row?.submitted_at
@@ -498,7 +501,10 @@ async function syncActivation(shopId) {
           ].includes(doc.status)
             ? doc.status
             : "PENDING",
-          url: safeOnboardingUrl(doc.onboardingUrl),
+          ...activationDocumentLink(
+            doc.onboardingUrl,
+            doc.onboardingUrlExpirationDate,
+          ),
         }))
       : [];
     await db

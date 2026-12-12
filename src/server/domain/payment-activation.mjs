@@ -100,6 +100,33 @@ export function safeOnboardingUrl(value) {
   }
 }
 
+export function activationDocumentLink(value, expiration, now = Date.now()) {
+  const raw = typeof expiration === "string" ? expiration.trim() : "";
+  const iso = raw.replace(" ", "T");
+  const hasOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(iso);
+  const timestamp = Date.parse(
+    hasOffset ? iso : iso.includes("T") ? `${iso}Z` : `${iso}T00:00:00Z`,
+  );
+  const valid =
+    /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})?)?$/i.test(
+      raw,
+    ) && Number.isFinite(timestamp);
+  const today = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(now));
+  // Without an offset, only a date already over in Brasília is certainly expired.
+  const expired =
+    valid && (hasOffset ? timestamp <= now : raw.slice(0, 10) < today);
+  return {
+    url: expired ? null : safeOnboardingUrl(value),
+    url_expires_at: valid ? raw : null,
+    url_expired: expired,
+  };
+}
+
 export const activationEvents = [
   ...[
     "BANK_ACCOUNT_INFO",

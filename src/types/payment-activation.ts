@@ -30,7 +30,14 @@ export type PaymentActivation = {
   environment: "sandbox" | "production";
   profile: Partial<ActivationProfile>;
   step: number;
-  documents: { id: string; name: string; status: string; url: string | null }[];
+  documents: {
+    id: string;
+    name: string;
+    status: string;
+    url: string | null;
+    url_expires_at?: string | null;
+    url_expired?: boolean;
+  }[];
   checks: Record<string, string> | null;
   checked_at: string | null;
   retry_after: number;

@@ -103,6 +103,11 @@ export function ActivationCard({
     missingIdentificationLink = data.documents.some(
       (doc) =>
         !doc.url && ["PENDING", "NOT_SENT", "REJECTED"].includes(doc.status),
+    ),
+    expiredIdentificationLink = data.documents.some(
+      (doc) =>
+        doc.url_expired &&
+        ["PENDING", "NOT_SENT", "REJECTED"].includes(doc.status),
     );
   return (
     <>
@@ -241,7 +246,9 @@ export function ActivationCard({
                               ? "Em análise"
                               : doc.status === "REJECTED"
                                 ? "Reenvio necessário"
-                                : "Aguardando envio"}
+                                : doc.url_expired
+                                  ? "Link vencido · atualização necessária"
+                                  : "Aguardando envio"}
                         </small>
                       </span>
                       {doc.url &&
@@ -267,18 +274,21 @@ export function ActivationCard({
                   <Clock3 size={20} aria-hidden="true" />
                   <div>
                     <h3>
-                      Seu link de identificação ainda não está disponível.
+                      {expiredIdentificationLink
+                        ? "O Asaas retornou um link de identificação vencido."
+                        : "Seu link de identificação ainda não está disponível."}
                     </h3>
                     <p>
-                      O Asaas recebeu seu cadastro, mas ainda não retornou um
-                      link para esta etapa. Clique em “Consultar situação” para
-                      buscar a atualização. Não é necessário fazer outro
-                      cadastro.
+                      {expiredIdentificationLink
+                        ? "A validade informada pelo Asaas já terminou. Clique em “Consultar situação” para buscar um link atualizado. Se o Asaas mantiver o mesmo retorno, o suporte Agenbarber precisa solicitar a renovação à instituição."
+                        : "O Asaas recebeu seu cadastro, mas ainda não retornou um link para esta etapa. Clique em “Consultar situação” para buscar a atualização."}
                     </p>
                     <p>
-                      {data.environment === "sandbox"
-                        ? "Se continuar assim, a equipe Agenbarber precisa conferir a configuração das subcontas no Sandbox com o Asaas."
-                        : "Se a pendência continuar, fale com o suporte Agenbarber para conferir a ativação com o Asaas."}
+                      {expiredIdentificationLink
+                        ? "Seu cadastro continua salvo. Não é necessário cadastrar a barbearia novamente."
+                        : data.environment === "sandbox"
+                          ? "Se continuar assim, a equipe Agenbarber precisa conferir a configuração das subcontas no Sandbox com o Asaas."
+                          : "Se a pendência continuar, fale com o suporte Agenbarber para conferir a ativação com o Asaas."}
                     </p>
                   </div>
                 </div>

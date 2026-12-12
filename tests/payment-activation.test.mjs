@@ -6,12 +6,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { database } from "../src/server/database/connection.mjs";
 import { setupAdmin, registerShop } from "../src/server/services/accounts.mjs";
-import { decryptSecret } from "../src/server/integrations/secrets.mjs";
+import {
+  decryptSecret,
+  encryptSecret,
+} from "../src/server/integrations/secrets.mjs";
 import {
   activationProfile,
   activationConsentVersion,
   activationState,
   safeOnboardingUrl,
+  activationDocumentLink,
 } from "../src/server/domain/payment-activation.mjs";
 import {
   platformPaymentSettings,
@@ -60,6 +64,7 @@ test("ativação guiada: integração oficial, consentimento, isolamento e recup
     timeout = false,
     reject = false,
     onboardingAvailable = true,
+    onboardingExpiration = "2050-01-01T00:00:00Z",
     rootDocument = "12345678000195";
   globalThis.fetch = async (url, options = {}) => {
     const parsed = new URL(url),
@@ -170,6 +175,7 @@ test("ativação guiada: integração oficial, consentimento, isolamento e recup
             onboardingUrl: onboardingAvailable
               ? "https://onboarding.asaas.com/verify/synthetic"
               : null,
+            onboardingUrlExpirationDate: onboardingExpiration,
           },
           {
             id: "doc2",
@@ -375,6 +381,45 @@ test("ativação guiada: integração oficial, consentimento, isolamento e recup
           "https://onboarding.asaas.com/verify/synthetic",
         );
         assert.equal(available.state, "pending");
+        assert.equal(posts, previousPosts);
+      },
+    );
+    await t.test(
+      "link vencido é retirado da resposta e um link novo não recria a subconta",
+      async () => {
+        const previousPosts = posts;
+        onboardingExpiration = "2025-03-04 00:00:00";
+        await clearCooldown(shop.id);
+        const expired = await refreshPaymentActivation(owner);
+        assert.equal(expired.documents[0].url, null);
+        assert.equal(expired.documents[0].url_expired, true);
+        assert.equal(expired.state, "pending");
+        assert.equal(await activationAllowsPayments(shop.id), false);
+        onboardingExpiration = "2050-01-01T00:00:00Z";
+        await clearCooldown(shop.id);
+        const renewed = await refreshPaymentActivation(owner);
+        assert.equal(renewed.documents[0].url_expired, false);
+        assert.equal(
+          renewed.documents[0].url,
+          "https://onboarding.asaas.com/verify/synthetic",
+        );
+        const activation = await db
+          .prepare(
+            "SELECT details_secret FROM payment_activations WHERE shop_id=?",
+          )
+          .get(shop.id);
+        const details = JSON.parse(decryptSecret(activation.details_secret));
+        details.documents[0].url_expires_at = "2025-03-04T00:00:00Z";
+        await db
+          .prepare(
+            "UPDATE payment_activations SET details_secret=? WHERE shop_id=?",
+          )
+          .run(encryptSecret(JSON.stringify(details)), shop.id);
+        const cached = await paymentActivation(owner);
+        assert.equal(cached.documents[0].url, null);
+        assert.equal(cached.documents[0].url_expired, true);
+        await clearCooldown(shop.id);
+        await refreshPaymentActivation(owner);
         assert.equal(posts, previousPosts);
       },
     );
@@ -585,4 +630,42 @@ test("validação e links da ativação não aceitam origem externa nem aprovaç
     "http://asaas.com/test",
   ])
     assert.equal(safeOnboardingUrl(url), null);
+});
+
+test("validade do onboarding respeita o fuso informado e datas sem fuso", () => {
+  const url = "https://sandbox.asaas.com/l/synthetic";
+  const now = Date.parse("2026-12-12T12:00:00Z");
+  assert.equal(
+    activationDocumentLink(url, "2026-12-12T08:59:59-03:00", now).url,
+    null,
+  );
+  assert.equal(
+    activationDocumentLink(url, "2026-12-12T09:00:00-03:00", now).url_expired,
+    true,
+  );
+  assert.equal(
+    activationDocumentLink(url, "2026-12-12T09:00:01-03:00", now).url,
+    url,
+  );
+  assert.equal(
+    activationDocumentLink(url, "2025-03-04 00:00:00", now).url_expired,
+    true,
+  );
+  assert.equal(
+    activationDocumentLink(url, "2026-12-12 09:00:00", now).url,
+    url,
+  );
+  assert.equal(activationDocumentLink(url, undefined, now).url, url);
+  assert.equal(
+    activationDocumentLink(url, "invalid", now).url_expires_at,
+    null,
+  );
+  assert.equal(
+    activationDocumentLink(
+      "https://asaas.com.evil.test",
+      "2050-01-01T00:00:00Z",
+      now,
+    ).url,
+    null,
+  );
 });
