@@ -397,6 +397,37 @@
   font-size: 12px;
   min-height: 40px;
 }
+.pendingLink {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px;
+  margin: 18px 0;
+  background: #fafbff;
+  border: 1px solid #dfe7f6;
+  border-radius: 11px;
+  color: #6580ad;
+}
+.pendingLink > svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.pendingLink > div {
+  min-width: 0;
+}
+.pendingLink h3 {
+  margin: 0 0 8px;
+  color: #405b84;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.7;
+}
+.pendingLink p {
+  margin: 8px 0 0;
+  color: #6c7f9f;
+  font-size: 13px;
+  line-height: 1.85;
+}
 .wizard .icon {
   margin-bottom: 23px;
 }

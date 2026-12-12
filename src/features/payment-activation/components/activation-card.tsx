@@ -99,7 +99,11 @@ export function ActivationCard({
     );
   const ready = ["approved", "connected"].includes(data.state),
     draft = ["not_started", "draft"].includes(data.state),
-    frozen = ["creating", "uncertain"].includes(data.state);
+    frozen = ["creating", "uncertain"].includes(data.state),
+    missingIdentificationLink = data.documents.some(
+      (doc) =>
+        !doc.url && ["PENDING", "NOT_SENT", "REJECTED"].includes(doc.status),
+    );
   return (
     <>
       <section className={styles.card} aria-labelledby="activation-title">
@@ -210,7 +214,13 @@ export function ActivationCard({
                           ? "Concluído"
                           : data.checks?.[key] === "REJECTED"
                             ? "Precisa de ajuste"
-                            : "Aguardando verificação"}
+                            : data.checks?.[key] === "AWAITING_APPROVAL"
+                              ? "Em análise no Asaas"
+                              : data.checks?.[key] === "PENDING"
+                                ? key === "documentation"
+                                  ? "Identificação pendente"
+                                  : "Pendente no Asaas"
+                                : "Consulta pendente"}
                       </small>
                     </span>
                   </div>
@@ -244,7 +254,7 @@ export function ActivationCard({
                             target="_blank"
                             rel="noopener noreferrer"
                           >
-                            Continuar
+                            Enviar identificação
                             <ExternalLink size={14} />
                           </a>
                         )}
@@ -252,12 +262,35 @@ export function ActivationCard({
                   ))}
                 </div>
               )}
-              {!ready && !data.documents.some((doc) => doc.url) && (
-                <p className={styles.help}>
-                  As próximas orientações aparecerão após a conferência do
-                  cadastro. Consulte a situação ou fale com o suporte Agenbarber
-                  se precisar de ajuda.
-                </p>
+              {!ready && missingIdentificationLink ? (
+                <div className={styles.pendingLink} role="status">
+                  <Clock3 size={20} aria-hidden="true" />
+                  <div>
+                    <h3>
+                      Seu link de identificação ainda não está disponível.
+                    </h3>
+                    <p>
+                      O Asaas recebeu seu cadastro, mas ainda não retornou um
+                      link para esta etapa. Clique em “Consultar situação” para
+                      buscar a atualização. Não é necessário fazer outro
+                      cadastro.
+                    </p>
+                    <p>
+                      {data.environment === "sandbox"
+                        ? "Se continuar assim, a equipe Agenbarber precisa conferir a configuração das subcontas no Sandbox com o Asaas."
+                        : "Se a pendência continuar, fale com o suporte Agenbarber para conferir a ativação com o Asaas."}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                !ready &&
+                !data.documents.some((doc) => doc.url) && (
+                  <p className={styles.help}>
+                    Consulte a situação para acompanhar o retorno do Asaas. As
+                    etapas em análise serão atualizadas após a conferência da
+                    instituição.
+                  </p>
+                )
               )}
               <div className={styles.buttons}>
                 <button

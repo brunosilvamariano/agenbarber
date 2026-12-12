@@ -59,6 +59,7 @@ test("ativação guiada: integração oficial, consentimento, isolamento e recup
     statusReads = 0,
     timeout = false,
     reject = false,
+    onboardingAvailable = true,
     rootDocument = "12345678000195";
   globalThis.fetch = async (url, options = {}) => {
     const parsed = new URL(url),
@@ -163,9 +164,12 @@ test("ativação guiada: integração oficial, consentimento, isolamento e recup
         data: [
           {
             id: "doc1",
+            title: "Documento de identificação",
             description: "Documento e selfie",
             status: "NOT_SENT",
-            onboardingUrl: "https://onboarding.asaas.com/verify/synthetic",
+            onboardingUrl: onboardingAvailable
+              ? "https://onboarding.asaas.com/verify/synthetic"
+              : null,
           },
           {
             id: "doc2",
@@ -344,11 +348,34 @@ test("ativação guiada: integração oficial, consentimento, isolamento e recup
           "https://onboarding.asaas.com/verify/synthetic",
         );
         assert.equal(current.documents[1].url, null);
+        assert.equal(current.documents[0].name, "Documento de identificação");
         assert.equal((await paymentActivation(other)).documents.length, 0);
         await assert.rejects(
           async () => await refreshPaymentActivation(other),
           (e) => e.status === 409,
         );
+      },
+    );
+    await t.test(
+      "link ausente permanece pendente e pode ser recuperado sem recriar a conta",
+      async () => {
+        const previousPosts = posts;
+        onboardingAvailable = false;
+        await clearCooldown(shop.id);
+        const pending = await refreshPaymentActivation(owner);
+        assert.equal(pending.state, "pending");
+        assert.equal(pending.documents[0].status, "NOT_SENT");
+        assert.equal(pending.documents[0].url, null);
+        assert.equal(await activationAllowsPayments(shop.id), false);
+        onboardingAvailable = true;
+        await clearCooldown(shop.id);
+        const available = await refreshPaymentActivation(owner);
+        assert.equal(
+          available.documents[0].url,
+          "https://onboarding.asaas.com/verify/synthetic",
+        );
+        assert.equal(available.state, "pending");
+        assert.equal(posts, previousPosts);
       },
     );
     await t.test(

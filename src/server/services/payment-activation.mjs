@@ -486,10 +486,9 @@ async function syncActivation(shopId) {
     const documents = Array.isArray(documentList.data)
       ? documentList.data.slice(0, 30).map((doc) => ({
           id: String(doc.id || "").slice(0, 100),
-          name: String(doc.description || "Identificação do titular").slice(
-            0,
-            160,
-          ),
+          name: String(
+            doc.title || doc.description || "Identificação do titular",
+          ).slice(0, 160),
           status: [
             "APPROVED",
             "AWAITING_APPROVAL",
