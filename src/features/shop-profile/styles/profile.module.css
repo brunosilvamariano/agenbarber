@@ -1,0 +1,248 @@
+.profile {
+  max-width: 900px;
+}
+.linkCard {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  background: #fff;
+  border: 1px solid #dce5fa;
+  border-radius: 16px;
+  padding: 24px;
+  margin-bottom: 24px;
+}
+.linkIcon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  flex: 0 0 52px;
+  color: #3659e3;
+  background: #eff3ff;
+  border-radius: 13px;
+}
+.linkContent {
+  flex: 1;
+  min-width: 0;
+}
+.linkContent h2 {
+  font-size: 17px;
+  margin: 0 0 6px;
+}
+.linkContent p {
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 0 0 12px;
+}
+.linkContent .linkNotice {
+  color: #94703f;
+  font-size: 13px;
+}
+.linkNotice a {
+  color: #3659e3;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.linkField {
+  display: flex;
+  align-items: center;
+  border: 1px solid #dce4f4;
+  border-radius: 8px;
+  background: #f8faff;
+  width: min(560px, 100%);
+}
+.linkField input {
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 13px;
+  color: #6b7b97;
+  flex: 1;
+  width: 0;
+  min-height: 40px;
+  padding: 10px 12px;
+}
+.linkField button {
+  display: grid;
+  place-items: center;
+  color: #3659e3;
+  width: 40px;
+  height: 40px;
+}
+.linkCard > a {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 13px;
+}
+@media (max-width: 1000px) {
+  .linkCard {
+    flex-wrap: wrap;
+  }
+  .linkContent {
+    flex-basis: calc(100% - 80px);
+  }
+  .linkCard > a {
+    margin-left: 70px;
+  }
+}
+@media (max-width: 600px) {
+  .linkCard {
+    padding: 20px;
+    gap: 14px;
+  }
+  .linkIcon {
+    width: 42px;
+    height: 42px;
+    flex-basis: 42px;
+  }
+  .linkContent {
+    flex-basis: calc(100% - 60px);
+  }
+  .linkContent h2 {
+    font-size: 16px;
+  }
+  .linkCard > a {
+    margin-left: 0;
+    width: 100%;
+  }
+  .linkField input {
+    font-size: 16px;
+  }
+}
+.profile form {
+  padding: 0 28px 28px;
+}
+.profile fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  margin-top: 30px;
+}
+.upload {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  align-items: center;
+  gap: 18px;
+  padding: 20px;
+  border: 1px dashed #cbd4e6;
+  border-radius: 14px;
+  background: #f8faff;
+}
+.preview {
+  width: 80px;
+  height: 80px;
+  border-radius: 16px;
+  border: 1px solid #dce3f1;
+  background: white;
+  display: grid;
+  place-items: center;
+  color: #4764df;
+  overflow: hidden;
+}
+.preview img {
+  display: block;
+  object-fit: contain;
+  width: 100%;
+  height: 100%;
+}
+.uploadContent {
+  min-width: 0;
+}
+.uploadContent strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: #26324a;
+}
+.uploadContent strong span {
+  font-size: 12px;
+  color: #68748b;
+  font-weight: 400;
+}
+.uploadContent p {
+  font-size: 12px;
+  line-height: 1.7;
+  color: #66738b;
+  margin: 6px 0 12px;
+}
+.uploadActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.uploadButton {
+  display: inline-flex;
+  flex-direction: row;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+  font-size: 13px;
+  color: #3656d7;
+  font-weight: 500;
+  padding: 7px 0;
+}
+.uploadButton[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: wait;
+}
+.upload:focus-within {
+  outline: 3px solid #b5c4ff;
+  outline-offset: 3px;
+}
+.remove {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  color: #68748b;
+}
+.remove:hover {
+  background: #e9eef9;
+}
+.uploadError {
+  grid-column: 1/-1;
+  color: #bc3346;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.uploadError:empty {
+  display: none;
+}
+.note {
+  font-size: 13px;
+  margin: 22px 0;
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+}
+@media (max-width: 600px) {
+  .fields {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .profile form {
+    padding: 0 20px 22px;
+  }
+  .upload {
+    padding: 15px;
+    gap: 14px;
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+  .preview {
+    width: 64px;
+    height: 64px;
+    border-radius: 12px;
+  }
+  .actions button {
+    width: 100%;
+  }
+}

@@ -1,0 +1,40 @@
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #302d27;
+  font-family: "Poppins", sans-serif;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -1.2px;
+  width: max-content;
+}
+.icon {
+  width: 35px;
+  height: 35px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #d4c6b3;
+  border-radius: 9px;
+  color: #a4825e;
+}
+.dot {
+  color: #b88e64;
+}
+.light {
+  color: #f4eee3;
+}
+.light .icon {
+  color: #d7b28d;
+  border-color: #e8cba133;
+}
+@media (max-width: 420px) {
+  .mark {
+    font-size: 22px;
+    gap: 8px;
+  }
+  .icon {
+    width: 32px;
+    height: 32px;
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "name": "agenbarber-platform",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --webpack -H 127.0.0.1",
+    "build": "next build --webpack",
+    "start": "next start -H 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "test": "node --env-file-if-exists=.env.local --test tests/*.test.mjs",
+    "db:start": "docker compose --env-file .env.local up -d --wait database",
+    "db:migrate": "node --env-file-if-exists=.env.local scripts/database/migrate.mjs",
+    "db:import-sqlite": "node --env-file-if-exists=.env.local scripts/database/import-sqlite.mjs",
+    "setup:local": "node scripts/setup-local.mjs",
+    "postbuild": "node scripts/clean-build-secrets.mjs",
+    "db:backup": "node --env-file-if-exists=.env.local scripts/database/backup.mjs",
+    "check:production": "node --env-file-if-exists=.env.local scripts/production-check.mjs"
+  },
+  "dependencies": {
+    "@fontsource/poppins": "^5.3.1",
+    "@radix-ui/react-select": "^2.4.4",
+    "lucide-react": "^0.468.0",
+    "next": "^16.5.1",
+    "pg": "^8.23.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "prettier": "^3.10.2",
+    "typescript": "^5.7.0",
+    "@types/pg": "^8.23.1"
+  },
+  "engines": {
+    "node": ">=22.16.0"
+  }
+}
