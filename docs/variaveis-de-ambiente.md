@@ -30,7 +30,8 @@ A porta do `next dev`/`next start` é definida pelo argumento `-p` ou pela vari�
 
 | Variável                        | Uso e padrão                                                                                                                                                                                   |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                  | Conexão PostgreSQL da aplicação. Obrigatória. Não é enviada ao navegador.                                                                                                                      |
+| `DATABASE_URL`                  | Conexão PostgreSQL direta. Obrigatória para migrações e manutenção; também atende a aplicação quando não existe uma conexão compartilhada. Não é enviada ao navegador.                         |
+| `DATABASE_URL_POOLED`           | Opcional. Conexão compartilhada, como a fornecida pelo Prisma Postgres. Quando preenchida, a aplicação prefere esta URL. Migrações e importação por CLI continuam usando a conexão direta.     |
 | `DATABASE_SCHEMA`               | Esquema, padrão `public`. Identificador restrito a letras minúsculas, números e sublinhado.                                                                                                    |
 | `DATABASE_POOL_SIZE`            | Conexões por processo, padrão `5`; intervalo de `1` a `50`. Considere a soma de todas as instâncias na capacidade do banco.                                                                    |
 | `DATABASE_CONNECT_TIMEOUT_MS`   | Prazo de conexão, padrão `10000`; de `1000` a `120000`.                                                                                                                                        |
@@ -42,6 +43,8 @@ A porta do `next dev`/`next start` é definida pelo argumento `-p` ou pela vari�
 Use a URL de conexão fornecida pelo provedor, com os parâmetros TLS/certificados recomendados por ele. Não desligue a validação de certificados para contornar uma falha de conexão. Caracteres especiais de usuário/senha devem ser codificados na URL, por exemplo `$` como `%24` e `@` como `%40`.
 
 Em produção, o usuário da aplicação pode ter apenas as permissões de dados necessárias; reserve alterações de esquema para a credencial de migração. A extensão `btree_gist` e as migrações precisam ser aplicadas antes da inicialização.
+
+Esquema, fuso UTC e limite de execução são aplicados dentro de cada transação, sem parâmetros de sessão no pacote inicial. Isso mantém o isolamento também em pools PgBouncer no modo transacional. As configurações são revertidas ao concluir ou desfazer a transação.
 
 ## Criptografia das integrações
 

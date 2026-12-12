@@ -1,16 +1,21 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { beginTransaction } from "./transaction-settings.mjs";
 const migrations = [
   "001_initial.sql",
   "002_integrity.sql",
   "003_auth_limits.sql",
 ];
 export const latestMigration = migrations.at(-1);
-export async function migrate(client, schema = "public") {
+export async function migrate(
+  client,
+  schema = "public",
+  statementTimeoutMillis = 30000,
+) {
   if (!/^[a-z][a-z0-9_]{0,62}$/.test(schema))
     throw new Error("Esquema PostgreSQL inválido.");
-  await client.query("BEGIN");
   try {
+    await beginTransaction(client, schema, statementTimeoutMillis);
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
       "agenbarber:migrations",
     ]);

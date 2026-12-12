@@ -103,6 +103,16 @@ test("origem rejeita caminhos, credenciais e servidores privados para callbacks 
     assert.equal(isPublicHttps(new URL(`https://${host}`)), false);
 });
 test("configuração do pool valida limites, booleanos e o isolamento dos testes", () => {
+  const pooled = "postgresql://test:synthetic@127.0.0.1:6432/agenbarber_test";
+  assert.equal(
+    databaseEnvironment({ ...valid(), DATABASE_URL_POOLED: pooled })
+      .connectionString,
+    pooled,
+  );
+  assert.throws(
+    () => databaseEnvironment({ ...valid(), DATABASE_URL_POOLED: "invalid" }),
+    /DATABASE_URL_POOLED/,
+  );
   for (const [key, value] of [
     ["DATABASE_POOL_SIZE", "NaN"],
     ["DATABASE_POOL_SIZE", "0"],

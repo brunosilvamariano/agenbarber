@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { migrate, latestMigration } from "./migrations.mjs";
 import { HttpError } from "../http/errors.mjs";
 import { databaseEnvironment } from "../config/environment.mjs";
+import { beginTransaction } from "./transaction-settings.mjs";
 
 pg.types.setTypeParser(20, (value) => {
   const number = Number(value);
@@ -70,12 +71,12 @@ class Database {
     const config = databaseEnvironment();
     this.schema = config.schema;
     this.autoMigrate = config.autoMigrate;
+    this.statementTimeoutMillis = config.statementTimeoutMillis;
     this.pool = new pg.Pool({
       connectionString: config.connectionString,
       max: config.max,
       connectionTimeoutMillis: config.connectionTimeoutMillis,
       idleTimeoutMillis: config.idleTimeoutMillis,
-      options: `-c search_path=${this.schema},public -c timezone=UTC -c statement_timeout=${config.statementTimeoutMillis}`,
     });
     this.pool.on("error", (error) =>
       console.error(
@@ -90,8 +91,13 @@ class Database {
       const client = await this.pool.connect();
       try {
         if (this.autoMigrate) {
-          await migrate(client, this.schema);
+          await migrate(client, this.schema, this.statementTimeoutMillis);
         } else {
+          await beginTransaction(
+            client,
+            this.schema,
+            this.statementTimeoutMillis,
+          );
           const applied = await client.query(
             "SELECT version FROM schema_migrations WHERE version=$1",
             [latestMigration],
@@ -100,7 +106,11 @@ class Database {
             throw new Error(
               "Execute npm run db:migrate antes de iniciar a versão de produção.",
             );
+          await client.query("COMMIT");
         }
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
       } finally {
         client.release();
       }
@@ -112,7 +122,7 @@ class Database {
   async applyMigrations() {
     const client = await this.pool.connect();
     try {
-      await migrate(client, this.schema);
+      await migrate(client, this.schema, this.statementTimeoutMillis);
       this.initialized = Promise.resolve();
     } finally {
       client.release();
@@ -120,10 +130,25 @@ class Database {
   }
   async query(sql, values = []) {
     await this.ready();
+    const bound = context.getStore()?.client;
+    if (bound) {
+      try {
+        return await bound.query(sql, values);
+      } catch (error) {
+        throw databaseError(error);
+      }
+    }
+    const client = await this.pool.connect();
     try {
-      return await (context.getStore()?.client || this.pool).query(sql, values);
+      await beginTransaction(client, this.schema, this.statementTimeoutMillis);
+      const result = await client.query(sql, values);
+      await client.query("COMMIT");
+      return result;
     } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
       throw databaseError(error);
+    } finally {
+      client.release();
     }
   }
   prepare(sql) {
@@ -158,7 +183,7 @@ export async function transaction(callback, scope = "platform") {
   await db.ready();
   const client = await db.pool.connect();
   try {
-    await client.query("BEGIN");
+    await beginTransaction(client, db.schema, db.statementTimeoutMillis);
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [
       `agenbarber:${scope}`,
     ]);

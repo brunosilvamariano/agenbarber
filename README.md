@@ -2,7 +2,7 @@
 
 Plataforma de gestão para barbearias em **Next.js App Router, React e TypeScript**, backend no próprio Next.js e PostgreSQL. Não existem páginas `.html` no código-fonte. O Next.js gera a marcação entregue ao navegador a partir dos componentes TSX. A fonte Poppins, fotografia, ícones e componentes de seleção são locais, sem CDN.
 
-Requer Node.js 22.16+ e PostgreSQL 18+. Para desenvolvimento local, o Docker Compose inicia o PostgreSQL com volume persistente e porta restrita ao computador.
+Requer Node.js 22.16+ e PostgreSQL 17+. Para desenvolvimento local, o Docker Compose inicia o PostgreSQL 18 com volume persistente e porta restrita ao computador.
 
 ## Executar
 

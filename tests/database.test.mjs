@@ -105,6 +105,20 @@ test("importação preserva IDs, valores, sessões, imagens e segredos e recusa 
       rmSync(dir, { recursive: true, force: true });
   }
 });
+test("esquema, fuso e limite de execução ficam restritos à transação", async () => {
+  const db = await fresh();
+  const sql =
+    "SELECT current_schema() AS schema, current_setting('TimeZone') AS timezone, current_setting('statement_timeout') AS timeout";
+  const baseline = (await db.pool.query(sql)).rows[0];
+  const configured = await db.prepare(sql).get();
+  assert.equal(configured.schema, db.schema);
+  assert.equal(configured.timezone, "UTC");
+  assert.equal(configured.timeout, "30s");
+  await assert.rejects(() => db.prepare("SELECT 1/0").get(), { code: "22012" });
+  assert.deepEqual((await db.pool.query(sql)).rows[0], baseline);
+  assert.equal((await db.prepare(sql).get()).schema, db.schema);
+});
+
 test("transações simultâneas preservam commit e rollback em suas próprias conexões", async () => {
   const db = await fresh();
   const results = await Promise.allSettled([

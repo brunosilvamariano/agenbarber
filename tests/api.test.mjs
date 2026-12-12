@@ -25,6 +25,7 @@ test("cadastro, isolamento, Pix manual, aprovação única e renovação", async
       env: {
         ...process.env,
         NODE_ENV: "production",
+        DATABASE_URL_POOLED: "",
         PORT: String(port),
         DATABASE_SCHEMA: testSchema(dir),
         DATABASE_AUTO_MIGRATE: "true",

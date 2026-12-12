@@ -120,8 +120,11 @@ export function postgresUrl(raw, name = "DATABASE_URL") {
   return url;
 }
 export function databaseEnvironment(env = process.env) {
-  const connectionString = value(env, "DATABASE_URL");
-  postgresUrl(connectionString);
+  const direct = value(env, "DATABASE_URL");
+  postgresUrl(direct);
+  const pooled = value(env, "DATABASE_URL_POOLED");
+  if (pooled) postgresUrl(pooled, "DATABASE_URL_POOLED");
+  const connectionString = pooled || direct;
   const schema = value(env, "DATABASE_SCHEMA") || "public";
   if (!/^[a-z][a-z0-9_]{0,62}$/.test(schema))
     throw new EnvironmentError(
@@ -219,6 +222,7 @@ export function validateEnvironment(
   }
   for (const name of [
     "DATABASE_URL",
+    "DATABASE_URL_POOLED",
     "DATABASE_MIGRATION_URL",
     "TEST_DATABASE_URL",
     "INTEGRATION_ENCRYPTION_KEY",

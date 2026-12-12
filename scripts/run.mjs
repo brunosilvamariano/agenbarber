@@ -34,6 +34,8 @@ if (production && command === "db-start")
   throw new Error("db:start prepara somente o banco local de desenvolvimento.");
 let execution;
 if (command === "test") {
+  // Explicitly empty so a Next.js child cannot load a production pool from disk.
+  process.env.DATABASE_URL_POOLED = "";
   postgresUrl(process.env.TEST_DATABASE_URL, "TEST_DATABASE_URL");
   process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
   process.env.DATABASE_AUTO_MIGRATE = "true";

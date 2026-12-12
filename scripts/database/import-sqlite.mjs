@@ -119,6 +119,7 @@ if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
+  delete process.env.DATABASE_URL_POOLED;
   if (process.env.DATABASE_MIGRATION_URL?.trim()) {
     postgresUrl(process.env.DATABASE_MIGRATION_URL, "DATABASE_MIGRATION_URL");
     process.env.DATABASE_URL = process.env.DATABASE_MIGRATION_URL;
