@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import { postgresUrl } from "../../src/server/config/environment.mjs";
 import {
   database,
   transaction,
@@ -118,6 +119,10 @@ if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
+  if (process.env.DATABASE_MIGRATION_URL?.trim()) {
+    postgresUrl(process.env.DATABASE_MIGRATION_URL, "DATABASE_MIGRATION_URL");
+    process.env.DATABASE_URL = process.env.DATABASE_MIGRATION_URL;
+  }
   try {
     const report = await importSqlite(process.argv[2]);
     console.log(JSON.stringify({ imported: report }));

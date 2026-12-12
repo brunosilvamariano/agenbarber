@@ -9,7 +9,7 @@ O cliente consulta serviços, escolhe profissional e data, recebe horários livr
 | Fronteira             | Evidência                                                                                                                           |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Interface → API       | Painel administrativo carregado com a sessão existente; catálogo, profissional e horários disponíveis conferidos no navegador.      |
-| API → PostgreSQL      | Suíte completa: 89 testes aprovados, incluindo integração HTTP da aplicação compilada.                                              |
+| API → PostgreSQL      | Suíte completa: 95 testes aprovados, incluindo integração HTTP da aplicação compilada e validação dos ambientes.                    |
 | PostgreSQL → resposta | Importação conferida nas 31 tabelas legadas: 33 registros, conteúdo preservado.                                                     |
 | Concorrência          | Testes com solicitações simultâneas, commit/rollback isolados e rejeição de sobreposição pelo próprio banco.                        |
 | Isolamento            | Testes de acesso e chaves estrangeiras por barbearia; execução de testes exige esquema `test_`.                                     |

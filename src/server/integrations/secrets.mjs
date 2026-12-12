@@ -1,13 +1,15 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { fail } from "../http/errors.mjs";
+import { integrationEncryptionKey } from "../config/environment.mjs";
 function key() {
-  const value = process.env.INTEGRATION_ENCRYPTION_KEY;
-  if (!value || !/^[a-f0-9]{64}$/i.test(value))
+  try {
+    return integrationEncryptionKey();
+  } catch {
     fail(
       503,
       "A proteção das integrações precisa ser configurada no servidor.",
     );
-  return Buffer.from(value, "hex");
+  }
 }
 export function encryptSecret(value) {
   const iv = randomBytes(12),

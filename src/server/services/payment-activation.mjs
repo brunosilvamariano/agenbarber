@@ -4,6 +4,7 @@ import { encryptSecret, decryptSecret } from "../integrations/secrets.mjs";
 import { asaasRequest } from "../integrations/asaas.mjs";
 import { businessShop } from "./business/access.mjs";
 import { fail } from "../http/errors.mjs";
+import { applicationUrl, isPublicHttps } from "../config/environment.mjs";
 import { text, integer } from "./business/validation.mjs";
 import {
   activationProfile,
@@ -28,14 +29,8 @@ async function platform() {
 }
 function callback(slug) {
   try {
-    const url = new URL(process.env.APP_URL);
-    if (
-      url.protocol !== "https:" ||
-      url.username ||
-      url.password ||
-      /^(localhost|127\.|0\.|\[::1\])/.test(url.hostname)
-    )
-      return null;
+    const url = applicationUrl();
+    if (!isPublicHttps(url)) return null;
     return `${url.origin}/api/webhooks/asaas/${encodeURIComponent(slug)}`;
   } catch {
     return null;

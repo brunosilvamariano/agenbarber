@@ -1,4 +1,5 @@
 import { fail } from "./errors.mjs";
+import { applicationUrl } from "../config/environment.mjs";
 
 const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -23,7 +24,9 @@ export function assertRequestOrigin(
   );
   const localDevelopment = development && loopbackHosts.has(target.hostname);
   const expected =
-    localDevelopment || !appUrl ? target.origin : new URL(appUrl).origin;
+    localDevelopment || !appUrl
+      ? target.origin
+      : applicationUrl({ APP_URL: appUrl }).origin;
 
   if (origin !== expected) fail(403, "Origem inválida.");
 }

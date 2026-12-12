@@ -2,6 +2,7 @@ import pg from "pg";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { migrate, latestMigration } from "./migrations.mjs";
 import { HttpError } from "../http/errors.mjs";
+import { databaseEnvironment } from "../config/environment.mjs";
 
 pg.types.setTypeParser(20, (value) => {
   const number = Number(value);
@@ -66,21 +67,15 @@ function databaseError(error) {
 }
 class Database {
   constructor() {
-    if (!process.env.DATABASE_URL)
-      throw new Error("Configure DATABASE_URL para conectar ao PostgreSQL.");
-    this.schema = process.env.DATABASE_SCHEMA || "public";
-    if (process.env.NODE_TEST_CONTEXT && !this.schema.startsWith("test_"))
-      throw new Error(
-        "Testes exigem um esquema isolado test_. O banco real não pode ser usado.",
-      );
-    if (!/^[a-z][a-z0-9_]{0,62}$/.test(this.schema))
-      throw new Error("Esquema PostgreSQL inválido.");
+    const config = databaseEnvironment();
+    this.schema = config.schema;
+    this.autoMigrate = config.autoMigrate;
     this.pool = new pg.Pool({
-      connectionString: process.env.DATABASE_URL,
-      max: Number(process.env.DATABASE_POOL_SIZE || 5),
-      connectionTimeoutMillis: 10000,
-      idleTimeoutMillis: 30000,
-      options: `-c search_path=${this.schema},public -c timezone=UTC -c statement_timeout=30000`,
+      connectionString: config.connectionString,
+      max: config.max,
+      connectionTimeoutMillis: config.connectionTimeoutMillis,
+      idleTimeoutMillis: config.idleTimeoutMillis,
+      options: `-c search_path=${this.schema},public -c timezone=UTC -c statement_timeout=${config.statementTimeoutMillis}`,
     });
     this.pool.on("error", (error) =>
       console.error(
@@ -94,11 +89,7 @@ class Database {
     return (this.initialized ||= (async () => {
       const client = await this.pool.connect();
       try {
-        if (
-          process.env.DATABASE_AUTO_MIGRATE === "true" ||
-          (process.env.NODE_ENV !== "production" &&
-            process.env.DATABASE_AUTO_MIGRATE !== "false")
-        ) {
+        if (this.autoMigrate) {
           await migrate(client, this.schema);
         } else {
           const applied = await client.query(
@@ -117,6 +108,15 @@ class Database {
       this.initialized = null;
       throw error;
     }));
+  }
+  async applyMigrations() {
+    const client = await this.pool.connect();
+    try {
+      await migrate(client, this.schema);
+      this.initialized = Promise.resolve();
+    } finally {
+      client.release();
+    }
   }
   async query(sql, values = []) {
     await this.ready();

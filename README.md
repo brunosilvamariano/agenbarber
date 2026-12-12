@@ -10,6 +10,7 @@ Requer Node.js 22.16+ e PostgreSQL 18+. Para desenvolvimento local, o Docker Com
 npm ci
 npm run setup:local
 npm run db:start
+npm run env:check
 npm run db:migrate
 npm run dev
 ```
@@ -17,6 +18,8 @@ npm run dev
 Acesse http://localhost:3000. No primeiro acesso, crie o administrador **localmente, antes de expor o serviço à internet**. Não há credenciais padrão. Configure sua chave Pix em Configurações. Depois de sair, use “Cadastrar barbearia” para testar o fluxo.
 
 Mantenha a configuração real no arquivo `.env.local` na raiz. O `.env.example` é apenas o modelo, e não é carregado pelo Next.js. A configuração local atual aponta para http://localhost:3002; para usar essa porta, execute `npm run dev -- -p 3002`. Não é necessário instalar `dotenv`.
+
+Os modelos de produção e testes estão em `.env.production.example` e `.env.test.example`. Consulte [o guia de variáveis de ambiente](docs/variaveis-de-ambiente.md) para regras, precedência, migrações e valores obrigatórios. O setup preserva as credenciais existentes e prepara `.env.test.local`; os testes usam `TEST_DATABASE_URL` em um banco dedicado, sem carregar `.env.local`. Valide a hospedagem com `npm run env:check -- --production` e `npm run check:production`.
 
 ## Organização
 

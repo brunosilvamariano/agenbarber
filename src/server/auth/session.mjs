@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { database } from "../database/connection.mjs";
 import { fail } from "../http/errors.mjs";
+import { applicationEnvironment } from "../config/environment.mjs";
 
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 const tokenFrom = (request) =>
@@ -39,9 +40,6 @@ export async function destroySession(request) {
     .run(digest(tokenFrom(request)));
 }
 export function sessionCookie(value, clear = false) {
-  const secure =
-    process.env.COOKIE_SECURE === "true" ||
-    (process.env.NODE_ENV === "production" &&
-      process.env.COOKIE_SECURE !== "false");
+  const secure = applicationEnvironment().secureCookies;
   return `session=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${clear ? 0 : 604800}${secure ? "; Secure" : ""}`;
 }

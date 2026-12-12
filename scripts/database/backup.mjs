@@ -2,6 +2,10 @@ import { mkdirSync, createWriteStream, existsSync, unlinkSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { spawn } from "node:child_process";
 import { pipeline } from "node:stream/promises";
+import {
+  backupEnvironment,
+  postgresUrl,
+} from "../../src/server/config/environment.mjs";
 const output = resolve(
   process.argv[2] ||
     `.backups/postgres-${new Date().toISOString().replace(/[:.]/g, "-")}.dump`,
@@ -9,13 +13,14 @@ const output = resolve(
 if (existsSync(output))
   throw new Error("O arquivo de destino já existe. Use outro nome.");
 mkdirSync(dirname(output), { recursive: true });
-const docker = process.env.BACKUP_DRIVER !== "native";
-const url = new URL(process.env.DATABASE_URL);
+const config = backupEnvironment();
+const docker = config.driver === "docker";
+const url = postgresUrl(process.env.DATABASE_URL);
 if (
   docker &&
   (!["127.0.0.1", "localhost"].includes(url.hostname) ||
     url.pathname !== "/agenbarber" ||
-    url.port !== String(process.env.POSTGRES_PORT || 55432))
+    url.port !== String(config.postgresPort))
 )
   throw new Error(
     "Para um PostgreSQL externo, configure BACKUP_DRIVER=native e instale pg_dump.",
@@ -40,9 +45,9 @@ const args = docker
   : ["--format=custom", "--no-owner", "--no-acl"];
 const env = {
   ...process.env,
-  PGHOST: url.hostname,
+  PGHOST: url.hostname.replace(/^\[|\]$/g, ""),
   PGPORT: url.port || "5432",
-  PGDATABASE: url.pathname.slice(1),
+  PGDATABASE: decodeURIComponent(url.pathname.slice(1)),
   PGUSER: decodeURIComponent(url.username),
   PGPASSWORD: decodeURIComponent(url.password),
   ...(url.searchParams.has("sslmode")

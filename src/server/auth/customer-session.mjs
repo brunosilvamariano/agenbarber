@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { database } from "../database/connection.mjs";
 import { fail } from "../http/errors.mjs";
 import { customerShop } from "../services/customer/access.mjs";
+import { applicationEnvironment } from "../config/environment.mjs";
 export const customerDigest = (value) =>
   createHash("sha256").update(value).digest("hex");
 const rawToken = (request) =>
@@ -48,9 +49,6 @@ export async function destroyCustomerSession(request, slug) {
       .run(customerDigest(rawToken(request)), account.id);
 }
 export function customerCookie(token, clear = false) {
-  const secure =
-    process.env.COOKIE_SECURE === "true" ||
-    (process.env.NODE_ENV === "production" &&
-      process.env.COOKIE_SECURE !== "false");
+  const secure = applicationEnvironment().secureCookies;
   return `customer_session=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${clear ? 0 : 604800}${secure ? "; Secure" : ""}`;
 }

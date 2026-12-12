@@ -14,6 +14,7 @@ import { localNow, validDate } from "../../domain/schedule.mjs";
 import { fail } from "../../http/errors.mjs";
 import { text, integer } from "../business/validation.mjs";
 import { subscriptionStatus } from "../../domain/subscription.mjs";
+import { applicationUrl } from "../../config/environment.mjs";
 import {
   activationAllowsPayments,
   assertPaymentActivation,
@@ -39,7 +40,7 @@ async function connection(shopId) {
 }
 function webhookUrl(slug) {
   try {
-    const url = new URL(process.env.APP_URL);
+    const url = applicationUrl();
     return `${url.origin}/api/webhooks/asaas/${slug}`;
   } catch {
     return null;
