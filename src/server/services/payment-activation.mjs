@@ -7,6 +7,10 @@ import { fail } from "../http/errors.mjs";
 import { applicationUrl, isPublicHttps } from "../config/environment.mjs";
 import { text, integer } from "./business/validation.mjs";
 import {
+  financialPermissions,
+  transferEvents,
+} from "../domain/shop-wallet.mjs";
+import {
   activationProfile,
   activationState,
   activationConsentVersion,
@@ -61,7 +65,7 @@ export async function platformPaymentSettings(user) {
     updated_at: row?.updated_at || null,
     activations: await database()
       .prepare(
-        "SELECT a.shop_id,a.state,a.environment,a.provider_id,a.error_code,a.updated_at,s.name AS shop_name FROM payment_activations a JOIN shops s ON s.id=a.shop_id ORDER BY a.updated_at DESC LIMIT 100",
+        "SELECT a.shop_id,a.state,a.environment,a.provider_id,a.error_code,a.updated_at,a.wallet_enabled,s.name AS shop_name FROM payment_activations a JOIN shops s ON s.id=a.shop_id ORDER BY a.updated_at DESC LIMIT 100",
       )
       .all(),
   };
@@ -330,6 +334,7 @@ export async function submitPaymentActivation(user, body) {
           { name: "SUBSCRIPTION", scope: "READ_WRITE" },
           { name: "ACCOUNT_INFO", scope: "READ_WRITE" },
           { name: "ACCOUNT_DOCUMENT", scope: "READ" },
+          ...financialPermissions,
         ],
       },
       webhooks: [
@@ -356,6 +361,7 @@ export async function submitPaymentActivation(user, body) {
             "SUBSCRIPTION_INACTIVATED",
             "SUBSCRIPTION_DELETED",
             ...activationEvents,
+            ...transferEvents,
           ],
         },
       ],
@@ -408,7 +414,7 @@ export async function submitPaymentActivation(user, body) {
     await storeConnection(db, row, apiKey);
     await db
       .prepare(
-        "UPDATE payment_activations SET state='pending',provider_id=?,wallet_id=?,updated_at=CURRENT_TIMESTAMP WHERE shop_id=?",
+        "UPDATE payment_activations SET state='pending',provider_id=?,wallet_id=?,wallet_enabled=1,updated_at=CURRENT_TIMESTAMP WHERE shop_id=?",
       )
       .run(remote.id, remote.walletId, shop.id);
     await db
@@ -610,6 +616,169 @@ export async function updateActivationProfile(user, body) {
     .run(encryptSecret(JSON.stringify(profile)), shop.id);
   await syncActivation(shop.id);
   return await dto(shop);
+}
+
+export async function upgradeWalletConnection(user, shopId, body) {
+  admin(user);
+  if (body.confirm !== true)
+    fail(400, "Confirme a preparação do financeiro desta barbearia.");
+  shopId = integer(shopId, "a barbearia", 1, Number.MAX_SAFE_INTEGER);
+  const row = await rowFor(shopId),
+    root = await rootConnection();
+  if (
+    !row?.provider_id ||
+    !["approved", "pending", "needs_update"].includes(row.state)
+  )
+    fail(409, "Conclua a criação da conta antes de preparar o financeiro.");
+  if (row.environment !== root.environment)
+    fail(409, "Confira o ambiente da conta.");
+  const db = database();
+  const linked = await asaasRequest(root, `/accounts/${row.provider_id}`);
+  if (linked.id !== row.provider_id || linked.walletId !== row.wallet_id)
+    fail(409, "A conta precisa de conferência antes de atualizar a conexão.");
+  let apiKey = body.api_key
+    ? text(body.api_key, "a chave financeira da subconta", 20, 1000)
+    : row.wallet_key_secret
+      ? decryptSecret(row.wallet_key_secret)
+      : null;
+  if (!apiKey) {
+    await transaction(async (tx) => {
+      const current = await rowFor(shopId);
+      if (current.wallet_key_creating)
+        fail(
+          409,
+          "A geração da credencial está em conferência. Confira no Asaas e utilize a credencial recuperada; uma nova chave não será criada automaticamente.",
+        );
+      await tx
+        .prepare(
+          "UPDATE payment_activations SET wallet_key_creating=? WHERE shop_id=?",
+        )
+        .run(Date.now(), shopId);
+    }, `wallet:${shopId}`);
+    let created;
+    try {
+      created = await asaasRequest(
+        root,
+        `/accounts/${row.provider_id}/accessTokens`,
+        "POST",
+        {
+          name: "Agenbarber · recebimentos e transferências",
+          permissions: [
+            { name: "CUSTOMER", scope: "READ_WRITE" },
+            { name: "PAYMENT", scope: "READ_WRITE" },
+            { name: "SUBSCRIPTION", scope: "READ_WRITE" },
+            { name: "ACCOUNT_INFO", scope: "READ_WRITE" },
+            { name: "ACCOUNT_DOCUMENT", scope: "READ" },
+            ...financialPermissions,
+          ],
+        },
+      );
+    } catch (e) {
+      if (e.providerRejected) {
+        await db
+          .prepare(
+            "UPDATE payment_activations SET wallet_key_creating=0 WHERE shop_id=?",
+          )
+          .run(shopId);
+        fail(
+          422,
+          "O Asaas ainda não liberou o gerenciamento de chaves desta subconta. Na conta principal Asaas, habilite temporariamente o gerenciamento de chaves de subcontas e autorize o IP de saída na Whitelist. Depois, tente novamente. A conexão atual permanece preservada.",
+        );
+      }
+      throw e;
+    }
+    apiKey = created.apiKey || created.access_token;
+    if (typeof apiKey !== "string" || apiKey.length < 20)
+      fail(
+        502,
+        "O Asaas não retornou a credencial financeira. Confira a solicitação antes de tentar novamente.",
+      );
+    // Capture the one-time credential before validating remote resources. Never expose it to the UI.
+    await db
+      .prepare(
+        "UPDATE payment_activations SET wallet_key_secret=?,wallet_key_creating=0 WHERE shop_id=?",
+      )
+      .run(encryptSecret(apiKey), shopId);
+  }
+  const conn = { apiKey, environment: row.environment, managed: true };
+  const [info, status] = await Promise.all([
+    asaasRequest(conn, "/myAccount/commercialInfo/"),
+    asaasRequest(conn, "/myAccount/status"),
+  ]);
+  if (
+    hash(
+      String(info.cpfCnpj || "")
+        .replace(/[.\s/-]/g, "")
+        .toUpperCase(),
+    ) !== row.document_hash ||
+    status.id !== row.provider_id
+  )
+    fail(409, "A credencial não corresponde à conta desta barbearia.");
+  await Promise.all([
+    asaasRequest(conn, "/finance/balance"),
+    asaasRequest(conn, "/financialTransactions?limit=1"),
+    asaasRequest(conn, "/transfers?limit=1"),
+  ]);
+  const shop = await db
+      .prepare("SELECT slug FROM shops WHERE id=?")
+      .get(shopId),
+    url = callback(shop.slug);
+  const hooks = await asaasRequest(conn, "/webhooks?limit=100"),
+    hook = hooks.data?.find((item) => item.url === url);
+  const settings = {
+    name: "Agenbarber · recebimentos",
+    url,
+    email: info.email,
+    enabled: true,
+    interrupted: false,
+    sendType: "SEQUENTIALLY",
+    apiVersion: 3,
+    authToken: decryptSecret(row.webhook_secret),
+    events: [
+      ...new Set([
+        ...(hook?.events || []),
+        ...transferEvents,
+        ...activationEvents,
+        "PAYMENT_CREATED",
+        "PAYMENT_UPDATED",
+        "PAYMENT_CONFIRMED",
+        "PAYMENT_RECEIVED",
+        "PAYMENT_OVERDUE",
+        "PAYMENT_DELETED",
+        "PAYMENT_REFUNDED",
+        "PAYMENT_CHARGEBACK_REQUESTED",
+        "PAYMENT_CHARGEBACK_DISPUTE",
+        "PAYMENT_AWAITING_CHARGEBACK_REVERSAL",
+        "SUBSCRIPTION_INACTIVATED",
+        "SUBSCRIPTION_DELETED",
+      ]),
+    ],
+  };
+  await asaasRequest(
+    conn,
+    hook ? `/webhooks/${hook.id}` : "/webhooks",
+    hook ? "PUT" : "POST",
+    settings,
+  );
+  await transaction(async (tx) => {
+    await tx
+      .prepare(
+        "UPDATE shop_payment_connections SET api_secret=?,connected_at=CURRENT_TIMESTAMP WHERE shop_id=? AND environment=?",
+      )
+      .run(encryptSecret(apiKey), shopId, row.environment);
+    await tx
+      .prepare(
+        "UPDATE payment_activations SET wallet_enabled=1,wallet_key_secret=NULL,wallet_key_creating=0,updated_at=CURRENT_TIMESTAMP WHERE shop_id=?",
+      )
+      .run(shopId);
+    await tx
+      .prepare("INSERT INTO audit(user_id,action) VALUES(?,?)")
+      .run(
+        user.id,
+        `Conexão financeira validada e atualizada: barbearia ${shopId}`,
+      );
+  }, `wallet:${shopId}`);
+  return await platformPaymentSettings(user);
 }
 
 export async function recoverPaymentActivation(user, shopId, body) {

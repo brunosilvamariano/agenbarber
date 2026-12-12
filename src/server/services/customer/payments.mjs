@@ -15,6 +15,7 @@ import { localNow, validDate } from "../../domain/schedule.mjs";
 import { fail } from "../../http/errors.mjs";
 import { text, integer } from "../business/validation.mjs";
 import { subscriptionStatus } from "../../domain/subscription.mjs";
+import { receiveTransferEvent } from "../business/wallet.mjs";
 import { applicationUrl } from "../../config/environment.mjs";
 import {
   activationAllowsPayments,
@@ -799,6 +800,8 @@ export async function receiveAsaasEvent(slug, token, body) {
   const conn = { ...row, apiKey: decryptSecret(row.api_secret) };
   if (event.startsWith("ACCOUNT_STATUS_"))
     await reconcileActivationEvent(shop.id, body);
+  if (event.startsWith("TRANSFER_"))
+    await receiveTransferEvent(conn, shop.id, body.transfer);
   if (validAsaasId(body.payment?.id)) {
     // Fetch the actual current state: reordered or forged payload fields cannot grant a paid plan.
     const payment = await asaasRequest(conn, `/payments/${body.payment.id}`);

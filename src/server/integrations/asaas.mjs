@@ -59,6 +59,11 @@ export async function asaasRequest(connection, path, method = "GET", body) {
         "O Asaas não concluiu a operação. Confira os dados de cobrança e consulte o painel Asaas.",
     );
     error.providerRejected = response.status < 500;
+    error.providerStatus = response.status;
+    error.providerCode =
+      typeof data?.errors?.[0]?.code === "string"
+        ? data.errors[0].code.slice(0, 100)
+        : null;
     throw error;
   }
   return data;

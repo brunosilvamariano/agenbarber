@@ -52,7 +52,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const descriptions: Record<string, string> = {
     plans:
       "Defina os serviços, os dias e a mensalidade dos planos dos seus clientes.",
-    finance: "Acompanhe os pagamentos dos clientes e ative seus recebimentos.",
+    finance: "Sua conta, saldo e movimentações. Tudo no mesmo lugar.",
     agenda: "Organize os atendimentos e acompanhe o ritmo do seu dia.",
     reminders: "Prepare os lembretes dos seus clientes e acompanhe cada envio.",
     services: "Cuide dos preços, da duração e dos detalhes do seu catálogo.",

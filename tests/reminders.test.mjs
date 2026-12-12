@@ -312,7 +312,7 @@ test("lembretes manuais: seleção, registro, reagendamento e isolamento", async
           await db
             .prepare("SELECT count(*) AS total FROM schema_migrations")
             .get()
-        ).total === 3,
+        ).total === 4,
       );
     });
   } finally {

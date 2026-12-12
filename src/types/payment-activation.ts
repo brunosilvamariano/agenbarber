@@ -61,5 +61,6 @@ export type PlatformPayments = {
     provider_id: string | null;
     error_code: string | null;
     updated_at: string;
+    wallet_enabled: number;
   }[];
 };

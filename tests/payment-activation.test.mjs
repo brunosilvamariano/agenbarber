@@ -120,9 +120,20 @@ test("ativação guiada: integração oficial, consentimento, isolamento e recup
         );
         assert.ok(
           !body.accessTokenConfig.permissions.some((p) =>
-            ["TRANSFER", "PIX_DEBIT", "BILL"].includes(p.name),
+            ["PIX_DEBIT", "BILL"].includes(p.name),
           ),
         );
+        assert.ok(
+          body.accessTokenConfig.permissions.some(
+            (p) => p.name === "TRANSFER" && p.scope === "READ_WRITE",
+          ),
+        );
+        assert.ok(
+          body.accessTokenConfig.permissions.some(
+            (p) => p.name === "FINANCIAL_TRANSACTION" && p.scope === "READ",
+          ),
+        );
+        assert.ok(body.webhooks[0].events.includes("TRANSFER_DONE"));
         if (timeout) {
           timeout = false;
           throw new Error("synthetic response lost after creation");
@@ -592,7 +603,7 @@ test("ativação guiada: integração oficial, consentimento, isolamento e recup
               .prepare("SELECT count(*) AS total FROM schema_migrations")
               .get()
           ).total,
-          3,
+          4,
         );
       },
     );

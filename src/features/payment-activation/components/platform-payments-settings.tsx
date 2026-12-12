@@ -12,6 +12,7 @@ import { api } from "@/lib/api";
 import type { PlatformPayments } from "@/types/payment-activation";
 import styles from "../styles/activation.module.css";
 import { PlatformSetupGuide } from "./platform-setup-guide";
+import { TransferSecuritySettings } from "./transfer-security-settings";
 export function PlatformPaymentsSettings() {
   const [data, setData] = useState<PlatformPayments | null>(null),
     [error, setError] = useState(""),
@@ -23,6 +24,9 @@ export function PlatformPaymentsSettings() {
     [enabled, setEnabled] = useState(false);
   const [recovery, setRecovery] = useState<number | null>(null),
     [recoveryKey, setRecoveryKey] = useState("");
+  const [walletShop, setWalletShop] = useState<number | null>(null),
+    [walletKey, setWalletKey] = useState(""),
+    [walletConfirmed, setWalletConfirmed] = useState(false);
   const load = useCallback(async () => {
     const next = await api<PlatformPayments>("/admin/payment-platform");
     setData(next);
@@ -76,6 +80,32 @@ export function PlatformPaymentsSettings() {
       setRecovery(null);
       setRecoveryKey("");
       setNotice("Conta vinculada após conferência do titular no Asaas.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function prepareWallet(event: FormEvent) {
+    event.preventDefault();
+    if (!walletShop) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      setData(
+        await api<PlatformPayments>(
+          `/admin/payment-platform/${walletShop}/wallet`,
+          "POST",
+          { confirm: walletConfirmed, api_key: walletKey },
+        ),
+      );
+      setWalletKey("");
+      setWalletShop(null);
+      setWalletConfirmed(false);
+      setNotice(
+        "Conexão financeira validada. Saldo, extrato e transferências estão disponíveis no painel da barbearia.",
+      );
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -266,11 +296,99 @@ export function PlatformPaymentsSettings() {
                         Conferir conta
                       </button>
                     )}
+                    {["approved", "pending", "needs_update"].includes(
+                      item.state,
+                    ) && (
+                      <button
+                        className={styles.secondary}
+                        disabled={busy}
+                        onClick={() => {
+                          setWalletShop(item.shop_id);
+                          setWalletKey("");
+                          setWalletConfirmed(false);
+                        }}
+                      >
+                        {item.wallet_enabled
+                          ? "Revalidar financeiro"
+                          : "Preparar saldo e transferências"}
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
             )}
           </div>
+          <TransferSecuritySettings />
+          {walletShop && (
+            <form className={styles.recovery} onSubmit={prepareWallet}>
+              <h3>Preparar o financeiro da barbearia</h3>
+              <p className={styles.help}>
+                A atualização mantém a mesma conta e as cobranças existentes. O
+                Agenbarber solicita uma credencial com acesso a saldo, extrato,
+                consulta de chave Pix e transferências. As chaves ficam
+                protegidas no servidor.
+              </p>
+              <p className={styles.help}>
+                O Asaas exige que o gerenciamento de chaves de subcontas esteja
+                temporariamente habilitado e que o IP de saída esteja autorizado
+                na Whitelist da conta principal. Se essa preparação ainda
+                estiver pendente, a conexão atual será mantida.
+              </p>
+              <details>
+                <summary>
+                  Já tenho uma credencial financeira da subconta
+                </summary>
+                <label>
+                  Chave da própria subconta
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={walletKey}
+                    onChange={(e) => setWalletKey(e.target.value)}
+                    minLength={20}
+                    maxLength={1000}
+                    placeholder="Opcional · nunca informe a chave da conta principal aqui"
+                  />
+                </label>
+                <p className={styles.help}>
+                  Permissões: FINANCIAL_TRANSACTION (leitura), PIX_ADDRESS_KEY
+                  (leitura), TRANSFER e WEBHOOK (leitura e escrita), além das
+                  permissões de cobranças, clientes, assinaturas e cadastro já
+                  utilizadas.
+                </p>
+              </details>
+              <label className={styles.consent}>
+                <input
+                  type="checkbox"
+                  required
+                  checked={walletConfirmed}
+                  onChange={(e) => setWalletConfirmed(e.target.checked)}
+                />
+                <span>
+                  Autorizo preparar os recursos financeiros desta barbearia na
+                  mesma conta Asaas vinculada.
+                </span>
+              </label>
+              <div className={styles.buttons}>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  disabled={busy}
+                  onClick={() => setWalletShop(null)}
+                >
+                  Cancelar
+                </button>
+                <button
+                  className={styles.primary}
+                  disabled={busy || !walletConfirmed}
+                >
+                  {busy
+                    ? "Conferindo conexão…"
+                    : "Validar e preparar financeiro"}
+                </button>
+              </div>
+            </form>
+          )}
           {recovery && (
             <form className={styles.recovery} onSubmit={recover}>
               <h3>Vincular a conta após conferência</h3>

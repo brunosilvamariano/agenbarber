@@ -7,6 +7,8 @@ import { dateLabel } from "@/lib/calendar";
 import { BusinessState } from "@/features/business/components/business-state";
 import { useBusiness } from "@/features/business/components/business-provider";
 import { ActivationCard } from "@/features/payment-activation/components/activation-card";
+import { WalletPanel } from "./wallet-panel";
+import walletStyles from "../styles/receivings.module.css";
 import type { ShopFinance } from "@/types/customer";
 import { chargeLabels } from "@/lib/payment-labels";
 import styles from "@/features/customer/styles/customer.module.css";
@@ -16,9 +18,11 @@ export function FinancePage() {
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState("");
+  const [walletRevision, setWalletRevision] = useState(0);
   const load = useCallback(async () => {
     const next = await api<ShopFinance>("/business/finance");
     setData(next);
+    setWalletRevision((value) => value + 1);
     return next;
   }, []);
   useEffect(() => {
@@ -71,7 +75,15 @@ export function FinancePage() {
           {notice}
         </p>
       )}
-      <ActivationCard onUpdated={load} />
+      {data && <WalletPanel revision={walletRevision} />}
+      {data?.connection.configured ? (
+        <details className={walletStyles.accountDetails}>
+          <summary>Minha conta Asaas · cadastro e verificação</summary>
+          <ActivationCard onUpdated={load} />
+        </details>
+      ) : (
+        <ActivationCard onUpdated={load} />
+      )}
       {!data ? (
         <p role="status">Preparando seu financeiro…</p>
       ) : (

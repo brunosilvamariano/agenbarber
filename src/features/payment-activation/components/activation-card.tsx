@@ -142,7 +142,7 @@ export function ActivationCard({
         </h2>
         <p className={styles.description}>
           {ready
-            ? "Acompanhe por aqui as cobranças dos atendimentos e as mensalidades dos seus clientes."
+            ? "Sua conta de pagamento Asaas está vinculada a esta barbearia. Você acessa os recebimentos pelo seu próprio painel Agenbarber."
             : draft
               ? data.available
                 ? "Confira os dados e envie sua solicitação ao Asaas para iniciar a verificação."
@@ -187,7 +187,7 @@ export function ActivationCard({
               {data.available
                 ? data.state === "draft"
                   ? "Continuar e enviar ao Asaas"
-                  : "Ativar recebimentos"
+                  : "Criar minha conta de recebimentos"
                 : data.state === "draft"
                   ? "Revisar rascunho"
                   : "Preencher cadastro"}
