@@ -37,10 +37,14 @@ export async function asaasRequest(connection, path, method = "GET", body) {
   try {
     data = await response.json();
   } catch {
-    fail(
-      502,
-      "O Asaas retornou uma resposta inválida. Tente consultar novamente em instantes.",
-    );
+    // An HTML/text error is still an explicit provider rejection when HTTP is 4xx.
+    // Preserve that distinction for permission handling and transfer reconciliation.
+    if (response.ok)
+      fail(
+        502,
+        "O Asaas retornou uma resposta inválida. Tente consultar novamente em instantes.",
+      );
+    data = null;
   }
   if (!response.ok) {
     const descriptions = {

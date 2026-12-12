@@ -1,4 +1,8 @@
 import { fail } from "../http/errors.mjs";
+import {
+  supportsSandboxPixLookup,
+  sandboxPixLookupNotice,
+} from "../../lib/pix-sandbox.mjs";
 
 export const transferEvents = [
   "TRANSFER_CREATED",
@@ -43,6 +47,12 @@ export function pixKey(type, input) {
     fail(400, "Informe uma chave Pix válida para o tipo escolhido.");
   if (type === "EMAIL" || type === "EVP") key = key.toLowerCase();
   return { type, key };
+}
+export function pixLookupKey(environment, type, input) {
+  const key = pixKey(type, input);
+  if (environment === "sandbox" && !supportsSandboxPixLookup(key.type, key.key))
+    fail(422, sandboxPixLookupNotice);
+  return key;
 }
 const cleanDocument = (value) =>
   String(value || "")

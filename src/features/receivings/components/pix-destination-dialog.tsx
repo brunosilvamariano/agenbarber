@@ -6,6 +6,10 @@ import { SelectField } from "@/components/ui/select-field";
 import { formatDocumentInput } from "@/lib/brazilian-formats.mjs";
 import { formatPhoneInput } from "@/lib/contact.mjs";
 import { api } from "@/lib/api";
+import {
+  supportsSandboxPixLookup,
+  sandboxPixLookupNotice,
+} from "@/lib/pix-sandbox.mjs";
 import styles from "../styles/receivings.module.css";
 
 export function PixDestinationDialog({
@@ -24,6 +28,10 @@ export function PixDestinationDialog({
     [error, setError] = useState("");
   async function save(event: FormEvent) {
     event.preventDefault();
+    if (sandbox && !supportsSandboxPixLookup(type, key)) {
+      setError(sandboxPixLookupNotice);
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -65,10 +73,9 @@ export function PixDestinationDialog({
           salvar.
         </p>
         {sandbox && (
-          <p className={styles.warning}>
-            Sandbox: a consulta de chaves possui limitações do Asaas. Use
-            somente os dados de homologação autorizados para o titular de
-            testes.
+          <p id="sandbox-pix-notice" className={styles.warning}>
+            {sandboxPixLookupNotice} A chave de teste também precisa pertencer
+            ao titular cadastrado. Nenhum dinheiro real será movimentado.
           </p>
         )}
         <form onSubmit={save}>
@@ -133,6 +140,7 @@ export function PixDestinationDialog({
                           : 254
                 }
                 autoComplete="off"
+                aria-describedby={sandbox ? "sandbox-pix-notice" : undefined}
               />
             </label>
             <label>

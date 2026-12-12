@@ -22,6 +22,7 @@ import {
 } from "../src/server/services/business/wallet.mjs";
 import {
   pixKey,
+  pixLookupKey,
   sameHolder,
   safeReceiptUrl,
   cents,
@@ -60,7 +61,8 @@ test("financeiro: saldo oficial, titularidade, autenticação, isolamento e tran
     timeout = false,
     corruptValue = false,
     keyManagementBlocked = false,
-    hookUpdates = 0;
+    hookUpdates = 0,
+    dictCalls = 0;
   const holder = {
     name: "Titular de Testes",
     cpfCnpj: "52998224725",
@@ -126,7 +128,10 @@ test("financeiro: saldo oficial, titularidade, autenticação, isolamento e tran
         hasMore: offset === 0,
       });
     }
-    if (path === "/pix/addressKeys/external")
+    if (path === "/pix/addressKeys/external") {
+      dictCalls++;
+      assert.equal(parsed.searchParams.get("type"), "PHONE");
+      assert.equal(parsed.searchParams.get("key"), "47996515839");
       return Response.json({
         type: parsed.searchParams.get("type"),
         key: parsed.searchParams.get("key"),
@@ -136,6 +141,7 @@ test("financeiro: saldo oficial, titularidade, autenticação, isolamento e tran
         financialInstitution: { name: "Banco de Testes" },
         ispb: "00000000",
       });
+    }
     if (path === "/transfers" && method === "POST") {
       posts++;
       assert.equal(token, key);
@@ -280,13 +286,31 @@ test("financeiro: saldo oficial, titularidade, autenticação, isolamento e tran
       },
     );
     await t.test(
+      "chave real no Sandbox é recusada antes de consumir uma consulta ao Asaas",
+      async () => {
+        const previous = dictCalls;
+        await assert.rejects(
+          () =>
+            savePixDestination(owner, {
+              key_type: "PHONE",
+              key: "(47) 99999-0001",
+              password,
+            }),
+          (e) =>
+            e.status === 422 && e.message.includes("somente a chave celular"),
+        );
+        assert.equal(dictCalls, previous);
+        assert.equal((await walletOverview(owner)).destination, null);
+      },
+    );
+    await t.test(
       "destino exige senha correta e titularidade conferida pelo provedor",
       async () => {
         await assert.rejects(
           () =>
             savePixDestination(owner, {
-              key_type: "EMAIL",
-              key: "titular@example.test",
+              key_type: "PHONE",
+              key: "(47) 99651-5839",
               password: "errada",
             }),
           (e) => e.status === 401,
@@ -295,27 +319,27 @@ test("financeiro: saldo oficial, titularidade, autenticação, isolamento e tran
         await assert.rejects(
           () =>
             savePixDestination(owner, {
-              key_type: "EMAIL",
-              key: "titular@example.test",
+              key_type: "PHONE",
+              key: "(47) 99651-5839",
               password,
             }),
-          (e) => e.status === 422,
+          (e) => e.status === 422 && e.message.includes("titular diferente"),
         );
         assert.equal((await walletOverview(owner)).destination, null);
         wrongHolder = false;
         const saved = await savePixDestination(owner, {
-          key_type: "EMAIL",
-          key: "titular@example.test",
+          key_type: "PHONE",
+          key: "(47) 99651-5839",
           password,
         });
         assert.equal(saved.holder_name, holder.name);
-        assert.ok(!saved.key_masked.includes("titular@"));
+        assert.ok(!saved.key_masked.includes("47996515839"));
         const stored = await db
           .prepare(
             "SELECT details_secret FROM shop_pix_destinations WHERE shop_id=?",
           )
           .get(shop);
-        assert.ok(!stored.details_secret.includes("titular@example.test"));
+        assert.ok(!stored.details_secret.includes("47996515839"));
         assert.equal((await walletOverview(other)).destination, null);
       },
     );
@@ -650,11 +674,21 @@ test("financeiro: saldo oficial, titularidade, autenticação, isolamento e tran
     await t.test("confirmação por senha tem limite de tentativas", async () => {
       for (let i = 0; i < 5; i++)
         await assert.rejects(
-          () => savePixDestination(owner, { password: "incorreta" }),
+          () =>
+            savePixDestination(owner, {
+              key_type: "PHONE",
+              key: "47996515839",
+              password: "incorreta",
+            }),
           (e) => e.status === 401,
         );
       await assert.rejects(
-        () => savePixDestination(owner, { password }),
+        () =>
+          savePixDestination(owner, {
+            key_type: "PHONE",
+            key: "47996515839",
+            password,
+          }),
         (e) => e.status === 429,
       );
     });
@@ -675,6 +709,26 @@ test("Pix e valores: normalização, comparação de titular e comprovante segur
   );
   assert.throws(() => pixKey("CPF", "../transfer"));
   assert.throws(() => pixKey("UNKNOWN", "value"));
+  assert.deepEqual(pixLookupKey("sandbox", "PHONE", "+55 (47) 99651-5839"), {
+    type: "PHONE",
+    key: "47996515839",
+  });
+  assert.throws(
+    () => pixLookupKey("sandbox", "PHONE", "47999990001"),
+    (e) => e.status === 422,
+  );
+  assert.throws(
+    () => pixLookupKey("sandbox", "EMAIL", "titular@example.test"),
+    (e) => e.status === 422,
+  );
+  assert.equal(
+    pixLookupKey("production", "EMAIL", "Titular@EXAMPLE.test").key,
+    "titular@example.test",
+  );
+  assert.equal(
+    pixLookupKey("production", "PHONE", "47999990001").key,
+    "47999990001",
+  );
   assert.equal(
     sameHolder(
       { name: "João Silva", cpfCnpj: "***.982.247-**" },

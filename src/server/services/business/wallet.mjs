@@ -9,6 +9,7 @@ import { validDate, localNow } from "../../domain/schedule.mjs";
 import {
   cents,
   pixKey,
+  pixLookupKey,
   sameHolder,
   maskedPixKey,
   transferState,
@@ -111,7 +112,7 @@ function transferDto(row) {
   };
 }
 async function verifiedDestination(conn, type, input) {
-  const key = pixKey(type, input);
+  const key = pixLookupKey(conn.environment, type, input);
   const [remote, holder] = await Promise.all([
     request(
       conn,
@@ -122,7 +123,9 @@ async function verifiedDestination(conn, type, input) {
   if (!sameHolder(remote.owner, holder))
     fail(
       422,
-      "A chave Pix precisa pertencer ao mesmo titular da conta de recebimentos. Confira o nome e o CPF/CNPJ no seu banco.",
+      conn.environment === "sandbox"
+        ? "A chave de teste do Asaas pertence a um titular diferente do cadastro desta conta. Ela não foi salva. Para testar a transferência, solicite ao suporte Asaas dados de homologação compatíveis com o titular desta subconta."
+        : "A chave Pix precisa pertencer ao mesmo titular da conta de recebimentos. Confira o nome e o CPF/CNPJ no seu banco.",
     );
   const returned = pixKey(remote.type, remote.key);
   if (returned.type !== key.type || returned.key !== key.key)
@@ -143,6 +146,7 @@ async function verifiedDestination(conn, type, input) {
 }
 export async function savePixDestination(user, body) {
   const { shop, conn } = await context(user, true);
+  const keyInput = pixLookupKey(conn.environment, body.key_type, body.key);
   await passwordCheck(user, body.password);
   // Each deliberate consultation is throttled independently from password verification.
   const key = `wallet-dict:${shop.id}`,
@@ -162,7 +166,7 @@ export async function savePixDestination(user, body) {
       )
       .run(key, now + 60000);
   }, `wallet-dict:${shop.id}`);
-  const details = await verifiedDestination(conn, body.key_type, body.key);
+  const details = await verifiedDestination(conn, keyInput.type, keyInput.key);
   await transaction(async (db) => {
     await db
       .prepare(
