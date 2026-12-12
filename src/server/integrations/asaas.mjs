@@ -3,6 +3,14 @@ const bases = {
   sandbox: "https://api-sandbox.asaas.com/v3",
   production: "https://api.asaas.com/v3",
 };
+// Provider IDs are opaque. Only bound and protect the URL path segment.
+export function validAsaasId(value) {
+  return (
+    typeof value === "string" &&
+    value.length <= 200 &&
+    /^[A-Za-z0-9_-]+$/.test(value)
+  );
+}
 export async function asaasRequest(connection, path, method = "GET", body) {
   if (!bases[connection.environment] || !/^\/[a-zA-Z0-9?=&_%./-]+$/.test(path))
     throw new Error("Invalid Asaas request");

@@ -5,6 +5,7 @@ import { Modal } from "@/components/ui/modal";
 import { SelectField } from "@/components/ui/select-field";
 import { api } from "@/lib/api";
 import { money } from "@/lib/format";
+import { formatDocumentInput } from "@/lib/brazilian-formats.mjs";
 import type { CustomerPlan, CustomerVisit } from "@/types/customer";
 import styles from "../styles/customer.module.css";
 export function CustomerCheckout({
@@ -102,11 +103,13 @@ export function CustomerCheckout({
             CPF do titular
             <input
               value={cpf}
-              onChange={(event) => setCpf(event.target.value)}
+              onChange={(event) =>
+                setCpf(formatDocumentInput(event.target.value))
+              }
               inputMode="numeric"
               autoComplete="off"
               required
-              maxLength={18}
+              maxLength={14}
               placeholder="000.000.000-00"
             />
           </label>

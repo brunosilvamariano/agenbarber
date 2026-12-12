@@ -50,6 +50,7 @@ import { localNow } from "../src/server/domain/schedule.mjs";
 import {
   safeInvoiceUrl,
   chargeState,
+  validAsaasId,
 } from "../src/server/integrations/asaas.mjs";
 
 test("cliente, planos e Asaas: contrato HTTP, histórico privado, cobrança e benefícios", async (t) => {
@@ -62,8 +63,13 @@ test("cliente, planos e Asaas: contrato HTTP, histórico privado, cobrança e be
     payments = [],
     subscriptions = [];
   let paymentPosts = 0,
+    paymentUpdates = 0,
     subscriptionPosts = 0,
     timeoutAfterPayment = false;
+  const nextPaymentId = () =>
+    payments.length % 2 === 0
+      ? `pay_${payments.length % 10}_${String(payments.length + 1).padStart(14, "0")}`
+      : `pay_${String(payments.length + 1).padStart(16, "0")}`;
   globalThis.fetch = async (url, options = {}) => {
     const parsed = new URL(url);
     assert.equal(parsed.origin, "https://api-sandbox.asaas.com");
@@ -97,7 +103,7 @@ test("cliente, planos e Asaas: contrato HTTP, histórico privado, cobrança e be
       };
       subscriptions.push(result);
       payments.push({
-        id: `pay_test${payments.length + 1}`,
+        id: nextPaymentId(),
         customer: body.customer,
         value: body.value,
         dueDate: body.nextDueDate,
@@ -129,7 +135,7 @@ test("cliente, planos e Asaas: contrato HTTP, histórico privado, cobrança e be
       paymentPosts++;
       result = {
         ...body,
-        id: `pay_test${payments.length + 1}`,
+        id: nextPaymentId(),
         status: "PENDING",
         invoiceUrl: "https://sandbox.asaas.com/i/test",
       };
@@ -154,6 +160,13 @@ test("cliente, planos e Asaas: contrato HTTP, histórico privado, cobrança e be
       };
     else if (/^\/payments\/pay_\w+$/.test(path)) {
       result = payments.find((row) => row.id === path.split("/")[2]);
+      if (method === "PUT") {
+        paymentUpdates++;
+        assert.equal(result.status, "PENDING");
+        assert.equal(body.value, result.value);
+        assert.equal(body.dueDate, result.dueDate);
+        Object.assign(result, body);
+      }
       if (method === "DELETE") result.deleted = true;
     } else throw new Error(`Unexpected provider call ${method} ${path}`);
     return Response.json(result ?? { errors: [{ description: "not found" }] }, {
@@ -644,6 +657,123 @@ test("cliente, planos e Asaas: contrato HTTP, histórico privado, cobrança e be
       },
     );
     await t.test(
+      "cartão gera fatura com identificador novo e confirma apenas após retorno oficial",
+      async () => {
+        // Independent payment scenarios must not consume the earlier booking rate-limit fixture.
+        await db.prepare("DELETE FROM booking_limits").run();
+        await createPublicBooking(
+          slug,
+          { ...body("16:00"), quoted_due_cents: 3000 },
+          account,
+        );
+        const visit = (await customerVisits(slug, account)).find((row) =>
+          row.starts_at.endsWith("16:00"),
+        );
+        const previousPosts = paymentPosts;
+        const charge = await payAppointment(slug, account, {
+          appointment_id: visit.id,
+          billing_type: "CREDIT_CARD",
+          cpf: "52998224725",
+        });
+        assert.equal(charge.billing_type, "CREDIT_CARD");
+        assert.equal(charge.state, "pending");
+        assert.ok(charge.invoice_url);
+        const stored = await db
+          .prepare("SELECT provider_id FROM customer_charges WHERE id=?")
+          .get(charge.id);
+        const payment = payments.find((row) => row.id === stored.provider_id);
+        await payAppointment(slug, account, {
+          appointment_id: visit.id,
+          billing_type: "CREDIT_CARD",
+          cpf: "52998224725",
+        });
+        assert.equal(paymentPosts, previousPosts + 1);
+        await receiveAsaasEvent(slug, webhook, {
+          id: "evt_card_pending",
+          event: "PAYMENT_CONFIRMED",
+          payment: { ...payment, status: "CONFIRMED" },
+        });
+        assert.equal(
+          (await customerCharges(slug, account)).find(
+            (row) => row.id === charge.id,
+          ).state,
+          "pending",
+        );
+        payment.status = "CONFIRMED";
+        await receiveAsaasEvent(slug, webhook, {
+          id: "evt_card_confirmed",
+          event: "PAYMENT_CONFIRMED",
+          payment,
+        });
+        assert.equal(
+          (await customerCharges(slug, account)).find(
+            (row) => row.id === charge.id,
+          ).state,
+          "paid",
+        );
+        assert.equal(
+          (await customerVisits(slug, account)).find(
+            (row) => row.id === visit.id,
+          ).outstanding_cents,
+          0,
+        );
+        await assert.rejects(
+          async () => chargePix(slug, account, charge.id),
+          (error) => error.status === 409,
+        );
+      },
+    );
+    await t.test(
+      "troca de Pix para cartão atualiza a mesma cobrança pendente e preserva pagamentos confirmados",
+      async () => {
+        await createPublicBooking(
+          slug,
+          { ...body("17:00"), quoted_due_cents: 3000 },
+          account,
+        );
+        const visit = (await customerVisits(slug, account)).find((row) =>
+          row.starts_at.endsWith("17:00"),
+        );
+        const input = {
+          appointment_id: visit.id,
+          billing_type: "PIX",
+          cpf: "52998224725",
+        };
+        const pix = await payAppointment(slug, account, input);
+        const stored = await db
+          .prepare("SELECT provider_id FROM customer_charges WHERE id=?")
+          .get(pix.id);
+        const previousPosts = paymentPosts,
+          previousUpdates = paymentUpdates;
+        const card = await payAppointment(slug, account, {
+          ...input,
+          billing_type: "CREDIT_CARD",
+        });
+        assert.equal(card.id, pix.id);
+        assert.equal(card.billing_type, "CREDIT_CARD");
+        assert.equal(paymentPosts, previousPosts);
+        assert.equal(paymentUpdates, previousUpdates + 1);
+        assert.equal(
+          (
+            await db
+              .prepare("SELECT provider_id FROM customer_charges WHERE id=?")
+              .get(pix.id)
+          ).provider_id,
+          stored.provider_id,
+        );
+        await assert.rejects(
+          async () => chargePix(slug, account, pix.id),
+          (error) => error.status === 409,
+        );
+        const payment = payments.find((row) => row.id === stored.provider_id);
+        payment.status = "CONFIRMED";
+        const paid = await payAppointment(slug, account, input);
+        assert.equal(paid.state, "paid");
+        assert.equal(paymentUpdates, previousUpdates + 1);
+        assert.equal(paymentPosts, previousPosts);
+      },
+    );
+    await t.test(
       "cancelamento de atendimento exige conciliar a cobrança e não estorna valores pagos",
       async () => {
         const reservation = await createPublicBooking(
@@ -782,4 +912,29 @@ test("cliente, planos e Asaas: contrato HTTP, histórico privado, cobrança e be
     globalThis.__agenbarberDatabase = undefined;
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test("identificadores Asaas aceitam formatos antigos e novos sem permitir alterar a rota", () => {
+  for (const id of [
+    "pay_a1B2c3D4e5F6g7H8",
+    "pay_1_a1B2c3D4e5F6g7",
+    "opaque-resource_123",
+    "cus_test_1",
+    "sub_test_1",
+  ])
+    assert.equal(validAsaasId(id), true);
+  for (const id of [
+    undefined,
+    null,
+    123,
+    "",
+    "../payments",
+    "pay_test/other",
+    "pay_test?x=1",
+    "pay_test#x",
+    "pay_%2F",
+    "pay_\n",
+    "a".repeat(201),
+  ])
+    assert.equal(validAsaasId(id), false);
 });

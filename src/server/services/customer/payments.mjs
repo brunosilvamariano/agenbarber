@@ -9,6 +9,7 @@ import {
   asaasRequest,
   safeInvoiceUrl,
   chargeState,
+  validAsaasId,
 } from "../../integrations/asaas.mjs";
 import { localNow, validDate } from "../../domain/schedule.mjs";
 import { fail } from "../../http/errors.mjs";
@@ -184,10 +185,7 @@ async function providerCustomer(conn, account, cpf) {
       externalReference,
       notificationDisabled: true,
     }));
-  if (
-    typeof customer.id !== "string" ||
-    !/^cus_[A-Za-z0-9]+$/.test(customer.id)
-  )
+  if (!validAsaasId(customer.id))
     fail(502, "O Asaas não retornou o identificador do pagador.");
   await db
     .prepare(
@@ -202,11 +200,7 @@ function billingType(value) {
   return value;
 }
 async function assertRemotePayment(db, conn, payment, accountId, amount) {
-  if (
-    !payment ||
-    typeof payment.id !== "string" ||
-    !/^pay_[A-Za-z0-9]+$/.test(payment.id)
-  )
+  if (!payment || !validAsaasId(payment.id))
     fail(502, "Cobrança não reconhecida no Asaas.");
   const payer = await db
     .prepare(
@@ -427,7 +421,33 @@ export async function payAppointment(slug, account, body) {
         "A cobrança está sendo preparada. Aguarde e consulte novamente.",
       );
     if (row.state !== "failed")
-      return row.provider_id ? chargeDto(row) : await refreshCharge(conn, row);
+      return await transaction(async (db) => {
+        const latest = await db
+          .prepare("SELECT * FROM customer_charges WHERE id=?")
+          .get(row.id);
+        if (latest.state === "creating")
+          fail(
+            409,
+            "A cobrança está sendo preparada. Aguarde e consulte novamente.",
+          );
+        const current = await refreshCharge(conn, latest);
+        if (current.state !== "pending" || current.billing_type === billing)
+          return current;
+        const reconciled = await db
+          .prepare("SELECT * FROM customer_charges WHERE id=?")
+          .get(row.id);
+        const remote = await asaasRequest(
+          conn,
+          `/payments/${reconciled.provider_id}`,
+          "PUT",
+          {
+            billingType: billing,
+            value: reconciled.amount_cents / 100,
+            dueDate: reconciled.due_date,
+          },
+        );
+        return await recordRemotePayment(conn, remote, reconciled);
+      }, `shop:${shop.id}`);
     const claimed = await db
       .prepare(
         "UPDATE customer_charges SET state='creating' WHERE id=? AND state='failed'",
@@ -604,7 +624,7 @@ export async function subscribePlan(slug, account, body) {
           externalReference: member.external_reference,
         });
       }
-      if (!remote || !/^sub_[A-Za-z0-9]+$/.test(remote.id))
+      if (!remote || !validAsaasId(remote.id))
         fail(502, "O Asaas não retornou o identificador da assinatura.");
       const payer = await db
         .prepare(
@@ -779,7 +799,7 @@ export async function receiveAsaasEvent(slug, token, body) {
   const conn = { ...row, apiKey: decryptSecret(row.api_secret) };
   if (event.startsWith("ACCOUNT_STATUS_"))
     await reconcileActivationEvent(shop.id, body);
-  if (body.payment?.id && /^pay_[A-Za-z0-9]+$/.test(body.payment.id)) {
+  if (validAsaasId(body.payment?.id)) {
     // Fetch the actual current state: reordered or forged payload fields cannot grant a paid plan.
     const payment = await asaasRequest(conn, `/payments/${body.payment.id}`);
     const charge = await db
@@ -802,10 +822,7 @@ export async function receiveAsaasEvent(slug, token, body) {
       if (member) await membershipPayments(conn, member);
     }
   }
-  if (
-    body.subscription?.id &&
-    /^sub_[A-Za-z0-9]+$/.test(body.subscription.id)
-  ) {
+  if (validAsaasId(body.subscription?.id)) {
     const member = await db
       .prepare(
         "SELECT id FROM customer_memberships WHERE shop_id=? AND provider_id=? AND environment=?",
