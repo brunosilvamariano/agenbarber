@@ -14,10 +14,12 @@ import type { CustomerAccount } from "@/types/customer";
 import styles from "../styles/customer.module.css";
 export function CustomerAuth({
   slug,
+  embedded = false,
   shopName,
   onAuthenticated,
 }: {
   slug: string;
+  embedded?: boolean;
   shopName: string;
   onAuthenticated: (account: CustomerAccount) => void;
 }) {
@@ -27,6 +29,7 @@ export function CustomerAuth({
     [phone, setPhone] = useState(""),
     [password, setPassword] = useState("");
   const passwordId = useId();
+  const Heading = embedded ? "h2" : "h1";
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [visible, setVisible] = useState(false);
@@ -84,11 +87,11 @@ export function CustomerAuth({
     >
       <div className={styles.customerWelcome}>
         <span>SEU ACESSO À {shopName.toLocaleUpperCase("pt-BR")}</span>
-        <h2>
+        <Heading>
           {register
             ? "Um cadastro. Seu cuidado em dia."
             : "Seu próximo cuidado começa aqui."}
-        </h2>
+        </Heading>
         <p>
           Seus horários, planos e histórico nesta barbearia, em um só lugar.
         </p>

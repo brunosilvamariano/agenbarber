@@ -692,6 +692,7 @@ export function BookingPage({
                     </>
                   ) : (
                     <CustomerAuth
+                      embedded
                       shopName={catalog.shop.name}
                       slug={slug}
                       onAuthenticated={customer.setAccount}

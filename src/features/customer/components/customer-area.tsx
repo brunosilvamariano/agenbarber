@@ -200,8 +200,6 @@ export function CustomerArea({
         <p role="status">Preparando sua área…</p>
       ) : !account ? (
         <section className={styles.authWrap}>
-          <span className={styles.eyebrow}>ÁREA DO CLIENTE · {shop.name}</span>
-          <h1>Seu próximo cuidado começa aqui.</h1>
           {claimToken && (
             <p className={styles.description}>
               Entre ou crie sua conta para guardar este agendamento no seu
