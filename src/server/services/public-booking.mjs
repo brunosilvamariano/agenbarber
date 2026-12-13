@@ -1,3 +1,8 @@
+import {
+  manualSettings,
+  manualMethod,
+  requestAppointmentPayment,
+} from "./customer/manual-payments.mjs";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { database, transaction } from "../database/connection.mjs";
 import { subscriptionStatus } from "../domain/subscription.mjs";
@@ -100,6 +105,7 @@ export async function publicCatalog(slug) {
   return {
     shop: {
       ...shopIdentity(shop),
+      pix_configured: (await manualSettings(shop)).pix_configured,
       can_book:
         open &&
         services.length > 0 &&
@@ -298,6 +304,10 @@ export async function createPublicBooking(slug, body, customer = null) {
           );
       }
       const due = total - (benefit?.discount_cents || 0);
+      const method = manualMethod(
+        body.payment_method || "AT_SHOP",
+        await manualSettings(shop),
+      );
       if (body.quoted_due_cents !== undefined && body.quoted_due_cents !== due)
         fail(
           409,
@@ -314,6 +324,16 @@ export async function createPublicBooking(slug, body, customer = null) {
           benefit?.discount_cents || 0,
           benefit?.name || null,
         );
+      await db
+        .prepare(
+          "UPDATE appointments SET payment_method=? WHERE id=? AND shop_id=?",
+        )
+        .run(method, appointment.id, shop.id);
+      if (due > 0 && body.payment_method)
+        await requestAppointmentPayment(slug, customer, {
+          appointment_id: appointment.id,
+          payment_method: method,
+        });
     }
     return { token };
   }, `shop:${shop.id}`);
@@ -325,7 +345,7 @@ export async function publicReceipt(slug, token) {
     fail(404, "Agendamento não encontrado.");
   const booking = await db
     .prepare(
-      "SELECT p.public_name,p.phone_suffix,a.id,a.starts_at,a.ends_at,a.total_cents,a.duration,a.status,b.name AS barber_name FROM public_bookings p JOIN appointments a ON a.id=p.appointment_id AND a.shop_id=p.shop_id JOIN barbers b ON b.id=a.barber_id WHERE p.shop_id=? AND p.token_hash=?",
+      "SELECT p.public_name,p.phone_suffix,a.id,a.starts_at,a.ends_at,a.total_cents,a.duration,a.status,a.payment_method,b.name AS barber_name FROM public_bookings p JOIN appointments a ON a.id=p.appointment_id AND a.shop_id=p.shop_id JOIN barbers b ON b.id=a.barber_id WHERE p.shop_id=? AND p.token_hash=?",
     )
     .get(shop.id, hash(token));
   if (!booking) fail(404, "Agendamento não encontrado.");

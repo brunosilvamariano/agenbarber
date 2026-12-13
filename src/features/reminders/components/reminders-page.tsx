@@ -29,6 +29,7 @@ import {
 import { dashboardPath } from "@/lib/routes";
 import type { Reminder, ReminderStatus } from "@/types/reminders";
 import { remindersUpdated, useReminders } from "../hooks/use-reminders";
+import { CustomerFollowups } from "./customer-followups";
 import { ReminderDialog } from "./reminder-dialog";
 import styles from "../styles/reminders.module.css";
 
@@ -92,6 +93,7 @@ export function RemindersPage() {
           Você decide o envio
         </span>
       </section>
+      <CustomerFollowups />
       <section className={styles.panel} aria-label="Central de lembretes">
         <div className={styles.toolbar}>
           <div>

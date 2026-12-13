@@ -1,4 +1,7 @@
 "use client";
+import { paymentMethodLabels } from "@/lib/manual-payments.mjs";
+
+import { ManualReviewDialog } from "@/features/receivings/components/manual-review-dialog";
 import { useState } from "react";
 import { useBusiness } from "@/features/business/components/business-provider";
 import { Modal } from "@/components/ui/modal";
@@ -27,6 +30,7 @@ export function AppointmentDetails({
 }) {
   const { mutate, busy, canManage } = useBusiness();
   const [error, setError] = useState("");
+  const [receiving, setReceiving] = useState(false);
   const ended = ["completed", "cancelled", "no_show"].includes(
     appointment.status,
   );
@@ -35,7 +39,7 @@ export function AppointmentDetails({
       status === "cancelled" &&
       !confirm(
         appointment.payment_status === "paid"
-          ? "Este atendimento tem pagamento confirmado. Cancelar o horário não faz estorno automático; combine a devolução e confira no Asaas. Deseja cancelar o agendamento?"
+          ? "Este atendimento tem pagamento confirmado. Cancelar o horário não faz estorno automático; combine a devolução e confira o recebimento. Deseja cancelar o agendamento?"
           : "Cancelar este agendamento e liberar o horário?",
       )
     )
@@ -56,6 +60,25 @@ export function AppointmentDetails({
       setError((e as Error).message);
     }
   }
+  if (receiving)
+    return (
+      <ManualReviewDialog
+        target={{
+          visit: {
+            id: appointment.id,
+            customer_name: appointment.client_name,
+            starts_at: appointment.starts_at,
+            payment_method: appointment.payment_method,
+            outstanding_cents: appointment.outstanding_cents,
+          },
+        }}
+        onClose={() => setReceiving(false)}
+        onDone={async () => {
+          await onSaved();
+          onClose();
+        }}
+      />
+    );
   return (
     <Modal
       labelledBy="appointment-title"
@@ -128,10 +151,21 @@ export function AppointmentDetails({
           <strong>{money(appointment.total_cents)}</strong>
         </div>
       </div>
+      {canManage &&
+        appointment.outstanding_cents > 0 &&
+        !["cancelled", "no_show"].includes(appointment.status) && (
+          <button className="button primary" onClick={() => setReceiving(true)}>
+            Registrar recebimento
+          </button>
+        )}
       <div className="appointment-payment-summary">
+        <p>
+          {paymentMethodLabels[appointment.payment_method] ||
+            "Pagar na barbearia"}
+        </p>
         <strong>
           {appointment.payment_status === "paid"
-            ? "Pagamento confirmado no Asaas"
+            ? "Pagamento confirmado"
             : appointment.payment_status === "plan"
               ? `Incluído no ${appointment.plan_name}`
               : appointment.payment_status === "attention"

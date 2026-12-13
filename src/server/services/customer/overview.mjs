@@ -1,10 +1,7 @@
+import { publicManualInfo } from "./manual-payments.mjs";
 import { customerVisits } from "./accounts.mjs";
 import { customerMemberships, publicPlans } from "./plans.mjs";
-import {
-  customerCharges,
-  publicPaymentInfo,
-  reconcileCharge,
-} from "./payments.mjs";
+import { customerCharges, reconcileCharge } from "./payments.mjs";
 import { businessShop } from "../business/access.mjs";
 import { database } from "../../database/connection.mjs";
 import { fail } from "../../http/errors.mjs";
@@ -15,7 +12,7 @@ export async function customerOverview(slug, account) {
     plans: await publicPlans(slug),
     memberships: await customerMemberships(slug, account),
     charges: await customerCharges(slug, account),
-    payments: await publicPaymentInfo(slug),
+    payments: await publicManualInfo(slug),
   };
 }
 export async function ownerReconcileCharge(user, id) {

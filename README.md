@@ -71,7 +71,7 @@ compose.yaml              PostgreSQL local com volume persistente
 | `/agenbarber/[slug]/agendar`                     | Consulta pública; cadastro/login de cliente para confirmar |
 | `/agenbarber/[slug]/cliente`                     | Agendamentos, histórico, planos e pagamentos do cliente    |
 | `/agenbarber/[slug]/planos`                      | Criação e edição dos planos mensais para clientes          |
-| `/agenbarber/[slug]/recebimentos`                | Conexão Asaas, cobranças e assinaturas dos clientes        |
+| `/agenbarber/[slug]/recebimentos`                | Pix próprio, conferência manual e histórico dos clientes   |
 | `/agenbarber/[slug]/agendar/confirmacao/[token]` | Confirmação privada por link da reserva                    |
 
 A área do assinante agora tem endereço próprio: `/agenbarber/nome-da-barbearia`, com as páginas `/assinatura` e `/pagamentos`. As rotas antigas de `/barbearia` redirecionam automaticamente para esse endereço. `/admin` e suas páginas pertencem exclusivamente ao dono da plataforma. O usuário de uma barbearia não pode abrir outra área nem consultar seus dados.
@@ -129,7 +129,7 @@ Para começar, ative a assinatura no painel do proprietário. Na conta da barbea
 - Assinaturas pendentes, vencidas ou suspensas permitem consulta do histórico e dos cadastros. Criar e alterar exige assinatura ativa, verificada no servidor.
 - O resumo inicial usa os atendimentos do dia e seus estados reais. O total de serviços concluídos não é comprovação de recebimento ou saldo bancário.
 
-Os dados são separados por barbearia. O backend operacional está em `src/server/services/business`, os módulos visuais em `src/features/{agenda,services,barbers,clients,business,shop-profile,booking,reminders,payment-activation}`, e as rotas internas em `src/app/api/business`. As migrações aditivas até a versão 9 preservam os cadastros e adicionam as ativações de recebimentos à estrutura de agenda, clientes, financeiro e lembretes.
+Os dados são separados por barbearia. O backend operacional está em `src/server/services/business`, os módulos visuais em `src/features/{agenda,services,barbers,clients,business,shop-profile,booking,reminders,payment-activation}`, e as rotas internas em `src/app/api/business`. As migrações SQL aditivas preservam os cadastros e adicionam as ativações de recebimentos à estrutura de agenda, clientes, financeiro e lembretes.
 
 ### Lembretes de atendimento
 
@@ -154,31 +154,24 @@ Os dados são separados por barbearia. O backend operacional está em `src/serve
 
 ## Planos e pagamentos dos clientes
 
-Esta cobrança é independente da mensalidade de **R$ 50 da plataforma**, que continua com seu Pix e aprovação manual.
+A operação atual é manual. Os R$ 50 mensais da plataforma continuam separados, com aprovação do administrador.
 
-- O barbeiro cria os planos com nome, descrição, mensalidade, serviços incluídos, dias permitidos e visitas limitadas ou ilimitadas. Por exemplo, R$ 140 de segunda a quinta e R$ 150 de sexta a terça. Não há planos de exemplo inseridos na base real.
-- Cada contratação guarda suas condições e a autorização de recorrência. Editar o catálogo não muda contratos existentes. Uma reserva consome uma visita quando usa pelo menos um serviço coberto; serviços extras ficam a pagar. Cancelamentos e faltas liberam a utilização. Reagendamentos também conferem dias, ciclo e disponibilidade.
-- Os benefícios dependem de uma cobrança mensal paga, vinculada à assinatura Asaas. O ciclo vai da data de vencimento até a mesma data do próximo mês, com o fim exclusivo. Estorno ou contestação retiram o benefício; pagamentos extras já confirmados continuam registrados. O cancelamento da recorrência preserva o período pago até seu fim.
-- Pix tem QR Code e código copia e cola retornados pelo Asaas. O cartão é informado na fatura segura do Asaas. Nenhum dado de cartão é armazenado no Agenbarber. Em uma assinatura Pix convencional o cliente paga a cobrança de cada mês; isso não equivale a débito Pix automático.
-- Cobranças usam o valor calculado no servidor, IDs locais únicos e referências externas. Uma resposta inconclusiva é conciliada antes de repetir uma criação. Os webhooks são autenticados com token próprio, deduplicados por evento e reconciliados por consulta ao estado atual na API oficial. O payload ou o redirecionamento de um navegador não comprovam pagamento.
+1. O responsável configura sua chave e o favorecido em **Recebimentos → Meu Pix e comprovantes**, junto do WhatsApp que receberá os comprovantes. Não precisa de conta Asaas nem de uma chave de API para novas vendas.
+2. Ao reservar, o cliente escolhe Pix antecipado, Pix na barbearia, cartão na maquininha presencial ou dinheiro. O valor é calculado no servidor. Na área do cliente, **Pagamentos** mostra a referência, as instruções e a situação.
+3. No Pix antecipado, o cliente copia a chave e paga no aplicativo do banco. O link do WhatsApp contém valor e referência; ele anexa e envia o comprovante na conversa. **Já enviei o comprovante** apenas avisa à barbearia. Não verifica o banco nem confirma o pagamento.
+4. Em **Recebimentos**, o responsável confere o crédito real e registra a forma recebida. Pode aprovar ou pedir ajuste com motivo. A agenda também permite registrar o recebimento de um atendimento, inclusive de cliente cadastrado somente pelo barbeiro.
+5. A mensalidade de um plano só libera benefícios após aprovação. O primeiro ciclo começa nesse dia; o fim é exclusivo, no mesmo dia do mês seguinte, ajustado ao último dia do mês quando necessário. A renovação antecipada começa após o fim já pago. Há no máximo uma mensalidade futura aprovada, para evitar adiantamentos acidentais.
+6. Cada ciclo mantém preço, serviços, dias permitidos e limite de visitas contratados. Editar o catálogo afeta as próximas solicitações. Reserva com benefício consome uma visita; cancelamento ou falta libera esse uso. Encerrar uma contratação preserva os ciclos já pagos e encerra solicitações ainda não aprovadas.
+7. Em **Lembretes**, o responsável escolhe quantos dias após a última visita concluída deseja lembrar o cliente e a antecedência do vencimento do plano. Cliente com novo horário futuro não recebe sugestão de retorno. O responsável abre a mensagem no WhatsApp e registra o envio ou dispensa; nada é enviado automaticamente.
+8. Aprovações repetidas e reenvios com a mesma referência não acrescentam ciclos nem pagamentos. Alterações usam transação e bloqueio por barbearia; sessões, escopo dos dados, proteção de origem e auditoria continuam aplicados.
 
-### Ativação guiada de recebimentos com Asaas
+A tela de recebimentos mostra registros e solicitações, não saldo de banco. Dinheiro e Pix vão diretamente à barbearia; cartão presencial é liquidado pela operadora da maquininha conforme o contrato dela. Não há cobrança recorrente automática nesta fase.
 
-1. O responsável pelo Agenbarber precisa de conta Asaas empresarial (CNPJ), operação BaaS alinhada e habilitada com o Asaas para o ambiente escolhido e as condições comerciais e de identificação da instituição aprovadas. A API não permite comprovar esse alinhamento apenas testando uma chave. Não marque essa confirmação sem a liberação da instituição.
-2. Em **Administração → Configurações → Ativação de recebimentos das barbearias**, informe a chave da conta empresarial do Agenbarber, inicialmente em Sandbox. Permissões necessárias: `ACCOUNT_INFO` com leitura e `SUB_ACCOUNT` com leitura e escrita. O servidor consulta os dados comerciais e as subcontas, verifica que o titular é empresarial e protege a credencial. A chave é configurada uma vez pelo administrador e nunca é devolvida pela API.
-3. Configure `APP_URL` com o domínio público HTTPS para os callbacks e preserve `INTEGRATION_ENCRYPTION_KEY`. Em endereço local, os responsáveis podem preencher e salvar seus cadastros; o envio ao Asaas fica indisponível. O botão de habilitar novas solicitações pode ser pausado sem desligar as contas existentes.
-4. Na barbearia, **Recebimentos → Ativar recebimentos** abre as etapas Titular, Endereço e Conferência. Há pessoa física e empresa (MEI, empresário individual ou LTDA), nascimento digitável, celular com máscara e cadastro salvo entre as etapas. O envio exige confirmação dos dados e autorização, registrada com versão, titular e data.
-5. O servidor cria uma subconta pelo endpoint oficial `POST /accounts`, com webhook de pagamentos, assinaturas e situação cadastral configurado no mesmo pedido. A credencial recebida (inclusive o formato atual `accessToken.apiKey`) é protegida no servidor. São solicitadas apenas permissões de clientes, cobranças, assinaturas, documentos e informações cadastrais; não há permissão para saques ou transferências.
-6. **Consultar situação** confere a situação real no Asaas. A consulta de documentos só ocorre após o intervalo mínimo de 15 segundos. Os links de identificação são retornados pelo provedor, restritos a HTTPS no domínio Asaas; o usuário conclui a documentação e a selfie por lá. Pendências sem link precisam ser tratadas com a instituição/suporte. Documentos não são armazenados no Agenbarber.
-7. A aprovação geral, cadastral, documental e da conta de recebimentos precisam estar confirmadas para habilitar novas cobranças. Webhooks são autenticados, deduplicados e conferidos por consulta à API; o payload sozinho não aprova uma conta. Expiração anual dos dados comerciais suspende novas cobranças e permite atualização pelo cadastro guiado, preservando os demais campos comerciais retornados pelo Asaas. Consultas e conciliações de cobranças antigas continuam disponíveis.
-8. Cliques simultâneos criam uma solicitação local antes do pedido remoto. Respostas inconclusivas deixam a solicitação **Em conferência**, sem repetição automática. No administrador, **Conferir conta** permite vincular uma subconta já criada após conferir sua credencial, CPF/CNPJ e e-mail. Nunca crie outra conta para contornar uma resposta perdida. Trocar a conta principal ou o ambiente é bloqueado quando há ativações em andamento; rotação de chave da mesma conta é permitida.
-9. Homologue abertura de subconta, verificação documental, aprovação, Pix, cartão, renovação, cancelamento, estorno e callbacks no Sandbox com credenciais reais antes de produção. Os testes automatizados usam contratos HTTP controlados e bancos temporários; não comprovam homologação real. Sandbox não habilita recebimento de dinheiro real.
+### Histórico Asaas
 
-Conexões manuais existentes e seus registros financeiros são preservados. O endpoint anterior continua disponível para compatibilidade, mas não permite sobrescrever uma ativação guiada. As telas do barbeiro não solicitam chave de API nem configuração de webhook. A operação BaaS ainda depende do contrato, limites e playbook do Asaas; saldo, saques e transferências não fazem parte desta etapa de ativação. A assinatura de R$ 50 do Agenbarber permanece separada, com Pix e aprovação manual.
+Novas cobranças e assinaturas usam as rotas manuais. Novas ativações, conexões e transferências online estão pausadas no servidor. Dados antigos, credenciais criptografadas, faturas, conciliação e webhooks foram preservados. Assinaturas anteriores, se existirem, precisam ser conferidas no provedor antes de combinar mensalidades manuais; ocultar a interface não cancela um contrato remoto. A conta publicada foi consultada antes desta mudança e não tinha assinaturas recorrentes cadastradas.
 
-As credenciais de cada barbearia ficam criptografadas com AES-256-GCM. Configure `INTEGRATION_ENCRYPTION_KEY` com 32 bytes em hexadecimal, conforme `.env.example`, e preserve essa chave junto dos backups. A instalação local já possui uma chave aleatória em `.env.local`, sem expô-la no código. A chave Asaas nunca é devolvida ao navegador depois de salva. Testes e produção devem usar bases separadas; a troca de ambiente é bloqueada quando já existem registros financeiros.
-
-Referências: [Cobranças](https://docs.asaas.com/docs/guia-de-cobrancas), [Assinaturas](https://docs.asaas.com/docs/criando-uma-assinatura), [Webhooks](https://docs.asaas.com/docs/sobre-os-webhooks), [Retries e idempotência](https://docs.asaas.com/docs/retries-e-idempot%C3%AAncia).
+Detalhes da integração anterior estão em [asaas-legacy.md](docs/asaas-legacy.md). Preserve INTEGRATION_ENCRYPTION_KEY junto dos backups para continuar consultando credenciais históricas.
 
 ## Próximas integrações
 
@@ -200,4 +193,4 @@ Mantenha Next.js, React e os assets locais. Na Locaweb use VPS/Cloud com Node.js
 
 O Dockerfile gera uma imagem Node.js com usuário sem privilégios. O contexto exclui arquivos .env, dados e backups. O postbuild também remove arquivos .env do pacote standalone; forneça as variáveis privadas no servidor. Migrações usam uma credencial com permissões de DDL e extensão btree_gist; depois limite o acesso da aplicação aos dados necessários. Em produção não habilite DATABASE_AUTO_MIGRATE.
 
-Antes de publicar configure APP_URL com HTTPS, COOKIE_SECURE=true, DATABASE_URL e a chave de criptografia preservada. Execute `npm run check:production`, a suíte de testes e um teste de restauração. A configuração local permanece no Asaas Sandbox, com novas ativações pausadas. Recebimentos reais dependem da homologação BaaS e da configuração de produção junto ao Asaas.
+Antes de publicar configure APP_URL com HTTPS, COOKIE_SECURE=true, DATABASE_URL e a chave de criptografia preservada. Execute `npm run check:production`, a suíte de testes e um teste de restauração. A configuração local permanece no Asaas Sandbox, com novas ativações pausadas. Nesta fase, o Pix vai para a conta cadastrada pela barbearia e a confirmação é manual. Uma futura operação online continuará dependendo de homologação e configuração junto ao provedor.

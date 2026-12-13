@@ -1,34 +1,18 @@
 "use client";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import {
-  CalendarDays,
-  Clock3,
-  Crown,
-  Wallet,
-  Plus,
-  LogOut,
-  Check,
-  RefreshCw,
-  ExternalLink,
-  QrCode,
-  Scissors,
-} from "lucide-react";
+import { CalendarDays, Crown, Wallet, Plus, LogOut } from "lucide-react";
 import { BookingShell } from "@/features/booking/components/booking-shell";
 import { CustomerAuth } from "./customer-auth";
 import { CustomerCheckout } from "./customer-checkout";
-import { PixPayment } from "./pix-payment";
+import { ManualPaymentDialog } from "./manual-payment-dialog";
+import { CustomerPlansPanel } from "./customer-plans-panel";
+import { CustomerChargeCards } from "./customer-charge-cards";
+import { paymentMethodLabels } from "@/lib/manual-payments.mjs";
 import { useCustomerAccount } from "../hooks/use-customer-account";
 import { api } from "@/lib/api";
-import { chargeLabels } from "@/lib/payment-labels";
 import { money } from "@/lib/format";
-import {
-  dateLabel,
-  localDate,
-  statusLabels,
-  weekDays,
-  shiftDate,
-} from "@/lib/calendar";
+import { dateLabel, localDate, statusLabels } from "@/lib/calendar";
 import { publicBookingPath } from "@/lib/routes";
 import type { BookingShop } from "@/types/booking";
 import type {
@@ -172,6 +156,9 @@ export function CustomerArea({
             Incluído no {visit.plan_name}: {money(visit.plan_discount_cents)}
           </p>
         )}
+        <p>
+          {paymentMethodLabels[visit.payment_method] || "Pagar na barbearia"}
+        </p>
         <div className={styles.total}>
           <span>
             {visit.payment_status === "paid"
@@ -355,176 +342,26 @@ export function CustomerArea({
                   role="tabpanel"
                   aria-labelledby="tab-plans"
                 >
-                  {!!data.memberships.length && (
-                    <>
-                      <h2 className={styles.sectionTitle}>
-                        Seus planos contratados
-                      </h2>
-                      <div className={styles.grid}>
-                        {data.memberships.map((member) => (
-                          <article className={styles.card} key={member.id}>
-                            <div className={styles.cardHead}>
-                              <span>
-                                <Crown size={23} />
-                              </span>
-                              <small className={styles.badge}>
-                                {member.state === "cancelled"
-                                  ? "Renovações canceladas"
-                                  : member.cycles.some(
-                                        (cycle) =>
-                                          cycle.state === "paid" &&
-                                          cycle.cycle_from! <= localDate() &&
-                                          cycle.cycle_until! > localDate(),
-                                      )
-                                    ? "Mensalidade paga"
-                                    : "Aguardando pagamento"}
-                              </small>
-                            </div>
-                            <h3>{member.plan.name}</h3>
-                            <div className={styles.price}>
-                              {money(member.plan.price_cents)}
-                              <small> / mês</small>
-                            </div>
-                            <p>
-                              {member.plan.weekdays
-                                .map((day) => weekDays[day])
-                                .join(" · ")}
-                            </p>
-                            {member.cycles
-                              .filter((cycle) => cycle.state === "paid")
-                              .slice(0, 2)
-                              .map((cycle) => (
-                                <p key={cycle.id}>
-                                  Ciclo de{" "}
-                                  {dateLabel(cycle.cycle_from!, {
-                                    day: "2-digit",
-                                    month: "2-digit",
-                                  })}{" "}
-                                  até{" "}
-                                  {dateLabel(
-                                    shiftDate(cycle.cycle_until!, -1),
-                                    { day: "2-digit", month: "2-digit" },
-                                  )}{" "}
-                                  ·{" "}
-                                  {member.plan.max_uses === null
-                                    ? "Usos ilimitados"
-                                    : `${Math.max(0, member.plan.max_uses - cycle.used)} de ${member.plan.max_uses} visitas disponíveis`}
-                                </p>
-                              ))}
-                            <div className={styles.actions}>
-                              <button
-                                className={styles.secondary}
-                                disabled={busy}
-                                onClick={() =>
-                                  void action(
-                                    () =>
-                                      api(
-                                        `/customer/${shop.slug}/memberships/${member.id}`,
-                                        "POST",
-                                      ),
-                                    "Situação do plano atualizada.",
-                                  )
-                                }
-                              >
-                                <RefreshCw size={15} />
-                                Atualizar plano
-                              </button>
-                              {["pending", "active"].includes(member.state) && (
-                                <button
-                                  className={styles.secondary}
-                                  disabled={busy}
-                                  onClick={() => {
-                                    if (
-                                      confirm(
-                                        "Cancelar as próximas renovações deste plano? O período já pago continua disponível até o fim da vigência.",
-                                      )
-                                    )
-                                      void action(
-                                        () =>
-                                          api(
-                                            `/customer/${shop.slug}/memberships/${member.id}`,
-                                            "DELETE",
-                                          ),
-                                        "Próximas renovações canceladas.",
-                                      );
-                                  }}
-                                >
-                                  Cancelar renovações
-                                </button>
-                              )}
-                            </div>
-                          </article>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                  <h2 className={styles.sectionTitle}>Planos da {shop.name}</h2>
-                  {data.plans.length ? (
-                    <div className={styles.grid}>
-                      {data.plans.map((plan) => (
-                        <article className={styles.card} key={plan.id}>
-                          <div className={styles.cardHead}>
-                            <span>
-                              <Crown size={23} />
-                            </span>
-                            <small className={styles.badge}>MENSAL</small>
-                          </div>
-                          <h3>{plan.name}</h3>
-                          <div className={styles.price}>
-                            {money(plan.price_cents)}
-                            <small> / mês</small>
-                          </div>
-                          {plan.description && <p>{plan.description}</p>}
-                          <ul className={styles.features}>
-                            <li>
-                              <CalendarDays size={16} />
-                              {plan.weekdays
-                                .map((day) => weekDays[day])
-                                .join(" · ")}
-                            </li>
-                            <li>
-                              <Scissors size={16} />
-                              {plan.services
-                                ?.map((service) => service.name)
-                                .join(" + ")}
-                            </li>
-                            <li>
-                              <Check size={16} />
-                              {plan.max_uses === null
-                                ? "Visitas ilimitadas durante o ciclo"
-                                : `${plan.max_uses} visitas por ciclo mensal`}
-                            </li>
-                            <li>
-                              <Clock3 size={16} />
-                              Conforme a disponibilidade da agenda
-                            </li>
-                          </ul>
-                          <button
-                            className={styles.primary}
-                            disabled={busy || !data.payments.configured}
-                            onClick={() => setCheckout({ plan })}
-                          >
-                            Escolher este plano
-                          </button>
-                          {!data.payments.configured && (
-                            <p>
-                              A barbearia está preparando o pagamento online dos
-                              planos.
-                            </p>
-                          )}
-                        </article>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className={styles.empty}>
-                      <Crown size={32} />
-                      <h2>Seu cuidado pode ter um plano.</h2>
-                      <p>
-                        Quando a barbearia disponibilizar planos, você poderá
-                        conhecer as condições e contratar por aqui.
-                      </p>
-                    </div>
-                  )}
+                  <CustomerPlansPanel
+                    data={data}
+                    onChoose={(plan) => setCheckout({ plan })}
+                    busy={busy}
+                    onEnd={(id) => {
+                      if (
+                        confirm(
+                          "Encerrar esta contratação? O período já pago continua válido. Combine qualquer devolução diretamente com a barbearia.",
+                        )
+                      )
+                        void action(
+                          () =>
+                            api(
+                              `/customer/${shop.slug}/memberships/${id}`,
+                              "DELETE",
+                            ),
+                          "Contratação encerrada. O período já pago foi preservado.",
+                        );
+                    }}
+                  />
                 </section>
               )}
               {tab === "payments" && (
@@ -533,109 +370,7 @@ export function CustomerArea({
                   role="tabpanel"
                   aria-labelledby="tab-payments"
                 >
-                  {data.payments.environment === "sandbox" && (
-                    <p className={styles.notice}>
-                      Ambiente de testes Asaas. As cobranças abaixo não
-                      representam pagamentos reais.
-                    </p>
-                  )}
-                  <h2 className={styles.sectionTitle}>Suas cobranças</h2>
-                  {data.charges.length ? (
-                    <div className={styles.grid}>
-                      {data.charges.map((charge) => (
-                        <article className={styles.card} key={charge.id}>
-                          <div className={styles.cardHead}>
-                            <span>
-                              <Wallet size={22} />
-                            </span>
-                            <small
-                              className={`${styles.badge} ${styles[charge.state] || ""}`}
-                            >
-                              {chargeLabels[charge.state] || charge.state}
-                            </small>
-                          </div>
-                          <h3>
-                            {charge.membership_id
-                              ? "Mensalidade do plano"
-                              : "Seu atendimento"}
-                          </h3>
-                          <div className={styles.price}>
-                            {money(charge.amount_cents)}
-                          </div>
-                          <p>
-                            Vencimento:{" "}
-                            {dateLabel(charge.due_date, {
-                              day: "numeric",
-                              month: "long",
-                              year: "numeric",
-                            })}
-                          </p>
-                          <p>
-                            {charge.billing_type === "PIX"
-                              ? "Pix"
-                              : "Cartão de crédito"}
-                          </p>
-                          <div className={styles.actions}>
-                            {charge.state === "pending" &&
-                              charge.billing_type === "PIX" && (
-                                <button
-                                  className={styles.primary}
-                                  onClick={() => setPix(charge)}
-                                >
-                                  <QrCode size={17} />
-                                  Ver Pix
-                                </button>
-                              )}
-                            {charge.invoice_url && (
-                              <a
-                                className={styles.secondary}
-                                href={charge.invoice_url}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                <ExternalLink size={16} />
-                                {charge.state === "pending"
-                                  ? "Abrir pagamento"
-                                  : "Ver fatura"}
-                              </a>
-                            )}
-                            <button
-                              className={styles.secondary}
-                              disabled={busy}
-                              onClick={() =>
-                                void action(
-                                  () =>
-                                    api(
-                                      `/customer/${shop.slug}/charges/${charge.id}`,
-                                      "POST",
-                                    ),
-                                  "Situação consultada no Asaas.",
-                                )
-                              }
-                            >
-                              <RefreshCw size={15} />
-                              Atualizar situação
-                            </button>
-                          </div>
-                          {["uncertain", "creating"].includes(charge.state) && (
-                            <p>
-                              A solicitação está em conferência. Consulte a
-                              situação antes de tentar gerar outra cobrança.
-                            </p>
-                          )}
-                        </article>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className={styles.empty}>
-                      <Wallet size={32} />
-                      <h2>Seu financeiro, sem complicação.</h2>
-                      <p>
-                        As cobranças de atendimentos e planos aparecerão aqui
-                        quando você gerar um pagamento.
-                      </p>
-                    </div>
-                  )}
+                  <CustomerChargeCards charges={data.charges} onOpen={setPix} />
                 </section>
               )}
             </>
@@ -646,21 +381,23 @@ export function CustomerArea({
         <CustomerCheckout
           slug={shop.slug}
           {...checkout}
-          environment={data.payments.environment}
+          pixConfigured={data.payments.pix_configured}
           onClose={() => setCheckout(null)}
-          onDone={async () => {
+          onDone={async (charge) => {
             await load();
             setTab("payments");
+            setPix(charge);
             setNotice(
-              "Solicitação enviada ao Asaas. Conclua o pagamento na cobrança abaixo.",
+              "Forma de pagamento salva. A confirmação será feita pela barbearia.",
             );
           }}
         />
       )}
       {pix && (
-        <PixPayment
+        <ManualPaymentDialog
           slug={shop.slug}
-          charge={pix}
+          id={pix.id}
+          onUpdated={load}
           onClose={() => setPix(null)}
         />
       )}

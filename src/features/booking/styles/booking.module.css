@@ -1410,3 +1410,15 @@
     flex-direction: column;
   }
 }
+.paymentChoice {
+  display: grid;
+  gap: 12px;
+  margin: 22px 0;
+  font-size: 15px;
+  color: #4e6792;
+}
+.paymentChoice small {
+  font-size: 13px;
+  line-height: 1.8;
+  color: #788ba8;
+}

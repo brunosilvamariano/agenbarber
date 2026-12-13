@@ -42,6 +42,7 @@ export type AppointmentStatus =
   | "cancelled"
   | "no_show";
 export type Appointment = {
+  payment_method: string;
   payable_cents: number;
   outstanding_cents: number;
   payment_status: string;

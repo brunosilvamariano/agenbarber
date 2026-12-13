@@ -2,6 +2,8 @@ export const chargeLabels: Record<string, string> = {
   creating: "Preparando",
   uncertain: "Em conferência",
   pending: "Aguardando pagamento",
+  review: "Comprovante em conferência",
+  rejected: "Precisa de ajuste",
   paid: "Pago",
   refunded: "Estornado",
   disputed: "Em contestação",

@@ -1,3 +1,4 @@
+import { latestMigration } from "../src/server/database/migrations.mjs";
 import { testSchema } from "./helpers/database.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -597,13 +598,10 @@ test("ativação guiada: integração oficial, consentimento, isolamento e recup
           "provider_rejected",
         );
         assert.equal((await paymentConnection(owner)).configured, false);
-        assert.equal(
-          (
-            await db
-              .prepare("SELECT count(*) AS total FROM schema_migrations")
-              .get()
-          ).total,
-          4,
+        assert.ok(
+          await db
+            .prepare("SELECT version FROM schema_migrations WHERE version=?")
+            .get(latestMigration),
         );
       },
     );

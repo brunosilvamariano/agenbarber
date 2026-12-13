@@ -1,4 +1,7 @@
 "use client";
+import { SelectField } from "@/components/ui/select-field";
+import { paymentMethods } from "@/lib/manual-payments.mjs";
+
 import { DateField } from "@/components/ui/date-field";
 import {
   useEffect,
@@ -56,6 +59,7 @@ export function BookingPage({
   initialCatalog: BookingCatalog;
 }) {
   const router = useRouter();
+  const [paymentMethod, setPaymentMethod] = useState("CARD_AT_SHOP");
   const customer = useCustomerAccount(initialCatalog.shop.slug);
   const [usePlan, setUsePlan] = useState(true);
   const [catalog, setCatalog] = useState(initialCatalog),
@@ -211,6 +215,7 @@ export function BookingPage({
         quoted_total_cents: quote.total_cents,
         quoted_duration: quote.duration,
         use_plan: usePlan && !!quote.benefit,
+        payment_method: paymentMethod,
         quoted_due_cents: total,
         submission_key: submissionKey.current,
       });
@@ -637,6 +642,27 @@ export function BookingPage({
                           Entrar com outra conta
                         </button>
                       </div>
+                      {(!usePlan ||
+                        !quote?.benefit ||
+                        total > quote.benefit.discount_cents) && (
+                        <label className={styles.paymentChoice}>
+                          Como prefere pagar?{" "}
+                          <SelectField
+                            label="Pagamento do atendimento"
+                            value={paymentMethod}
+                            onChange={setPaymentMethod}
+                            options={paymentMethods.filter(
+                              (m) =>
+                                catalog.shop.pix_configured ||
+                                m.value !== "PIX_MANUAL",
+                            )}
+                          />
+                          <small>
+                            O cartão é pago pessoalmente na maquininha. No Pix
+                            antecipado, você envia o comprovante após reservar.
+                          </small>
+                        </label>
+                      )}
                       {quote?.benefit && (
                         <label className={styles.planChoice}>
                           <input

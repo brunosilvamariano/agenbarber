@@ -1,52 +1,56 @@
 "use client";
 import { useState, type FormEvent } from "react";
-import { X, ShieldCheck, ArrowRight, LoaderCircle } from "lucide-react";
+import { X, ArrowRight, ShieldCheck } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { SelectField } from "@/components/ui/select-field";
 import { api } from "@/lib/api";
 import { money } from "@/lib/format";
-import { formatDocumentInput } from "@/lib/brazilian-formats.mjs";
-import type { CustomerPlan, CustomerVisit } from "@/types/customer";
+import { paymentMethods } from "@/lib/manual-payments.mjs";
+import type {
+  CustomerPlan,
+  CustomerVisit,
+  CustomerCharge,
+} from "@/types/customer";
 import styles from "../styles/customer.module.css";
 export function CustomerCheckout({
   slug,
   plan,
   visit,
-  environment,
+  pixConfigured,
   onClose,
   onDone,
 }: {
   slug: string;
   plan?: CustomerPlan;
   visit?: CustomerVisit;
-  environment: string | null;
+  pixConfigured: boolean;
   onClose: () => void;
-  onDone: () => Promise<void>;
+  onDone: (charge: CustomerCharge) => Promise<void>;
 }) {
-  const [cpf, setCpf] = useState(""),
-    [billing, setBilling] = useState("PIX"),
-    [authorized, setAuthorized] = useState(false),
+  const [method, setMethod] = useState(
+      pixConfigured ? "PIX_MANUAL" : "CARD_AT_SHOP",
+    ),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [requestKey] = useState(() => crypto.randomUUID());
   const price = plan?.price_cents ?? visit?.outstanding_cents ?? 0;
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setError("");
+  async function submit(e: FormEvent) {
+    e.preventDefault();
     setBusy(true);
+    setError("");
     try {
-      await api(
+      const charge = await api<CustomerCharge>(
         `/customer/${slug}/${plan ? "memberships" : "charges"}`,
         "POST",
         {
+          request_key: requestKey,
           plan_id: plan?.id,
           appointment_id: visit?.id,
           quoted_price_cents: plan?.price_cents,
-          billing_type: billing,
-          cpf,
-          authorize_recurring: authorized,
+          payment_method: method,
         },
       );
-      await onDone();
+      await onDone(charge);
       onClose();
     } catch (e) {
       setError((e as Error).message);
@@ -64,98 +68,61 @@ export function CustomerCheckout({
       <button
         className="modal-close"
         aria-label="Fechar pagamento"
-        disabled={busy}
         onClick={onClose}
+        disabled={busy}
       >
         <X size={20} />
       </button>
-      <span className="eyebrow">SEU PAGAMENTO</span>
+      <span className="eyebrow">SEU CUIDADO, DO SEU JEITO</span>
       <h2 id="checkout-title">
-        {plan ? "Seu cuidado, todo mês." : "Tudo certo com seu horário."}
+        {plan ? "Seu próximo mês de cuidado." : "Como prefere pagar?"}
       </h2>
       <p className={styles.description}>
-        {plan ? plan.name : "Pagamento do atendimento"} ·{" "}
+        {plan?.name || "Seu atendimento"} ·{" "}
         <strong>
           {money(price)}
-          {plan ? " por mês" : ""}
+          {plan ? " / mês" : ""}
         </strong>
       </p>
-      {environment === "sandbox" && (
+      <form className={styles.fields} onSubmit={submit}>
+        <label>
+          Forma de pagamento
+          <SelectField
+            label="Forma de pagamento"
+            value={method}
+            onChange={setMethod}
+            options={paymentMethods.filter(
+              (m) => pixConfigured || m.value !== "PIX_MANUAL",
+            )}
+          />
+        </label>
         <p className={styles.notice}>
-          Ambiente de testes Asaas. Esta cobrança não movimenta dinheiro real.
+          {method === "PIX_MANUAL"
+            ? "O Pix vai diretamente para a barbearia. Envie o comprovante pelo WhatsApp e aguarde a conferência."
+            : method === "CARD_AT_SHOP"
+              ? "O cartão será passado na maquininha, pessoalmente na barbearia."
+              : "Combine o pagamento no atendimento. A barbearia registrará o recebimento."}
         </p>
-      )}
-      <form onSubmit={submit} className={styles.fields}>
-        <fieldset disabled={busy} className={styles.fields}>
-          <label>
-            Como deseja pagar?
-            <SelectField
-              label="Forma de pagamento"
-              value={billing}
-              onChange={setBilling}
-              options={[
-                { value: "PIX", label: "Pix" },
-                { value: "CREDIT_CARD", label: "Cartão de crédito" },
-              ]}
-            />
-          </label>
-          <label>
-            CPF do titular
-            <input
-              value={cpf}
-              onChange={(event) =>
-                setCpf(formatDocumentInput(event.target.value))
-              }
-              inputMode="numeric"
-              autoComplete="off"
-              required
-              maxLength={14}
-              placeholder="000.000.000-00"
-            />
-          </label>
+        {plan && (
           <p className={styles.privacy}>
-            <ShieldCheck size={16} />
-            Seu CPF será enviado ao Asaas para identificar o pagador. Os dados
-            do cartão são preenchidos na página segura do Asaas.
+            <ShieldCheck size={18} />A validade começa na aprovação do
+            pagamento. Ao renovar antes do vencimento, você mantém os dias
+            restantes. Cada mensalidade é paga por você, sem cobrança
+            automática.
           </p>
-          {plan && (
-            <label className={styles.consent}>
-              <input
-                type="checkbox"
-                checked={authorized}
-                onChange={(event) => setAuthorized(event.target.checked)}
-                required
-              />
-              <span>
-                Autorizo cobranças mensais de <strong>{money(price)}</strong>{" "}
-                para o plano {plan.name}. Posso cancelar as próximas renovações
-                na minha área.{" "}
-                {billing === "PIX"
-                  ? "A cada mês, receberei uma cobrança Pix para pagar."
-                  : "Após informar o cartão no Asaas, as próximas mensalidades poderão ser cobradas automaticamente."}
-              </span>
-            </label>
-          )}
-        </fieldset>
+        )}
         {error && (
           <p className={styles.error} role="alert">
             {error}
           </p>
         )}
-        <button
-          className={styles.primary}
-          disabled={busy || (!!plan && !authorized)}
-        >
-          {busy ? (
-            <LoaderCircle size={18} className={styles.spinner} />
-          ) : (
-            <ArrowRight size={18} />
-          )}{" "}
+        <button className={styles.primary} disabled={busy}>
+          <ArrowRight size={18} />
           {busy
-            ? "Preparando cobrança…"
+            ? "Salvando…"
             : plan
-              ? "Confirmar assinatura"
-              : "Gerar cobrança"}
+              ? "Solicitar mensalidade"
+              : "Salvar forma de pagamento"}
         </button>
       </form>
     </Modal>

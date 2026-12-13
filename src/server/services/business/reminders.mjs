@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { customerReminders } from "./customer-reminders.mjs";
 import { database, transaction } from "../../database/connection.mjs";
 import { localNow, validDate } from "../../domain/schedule.mjs";
 import { fail } from "../../http/errors.mjs";
@@ -97,7 +98,14 @@ export async function listReminders(user, query = {}, now = localNow()) {
 
 export async function reminderSummary(user) {
   const { date, counts } = await listReminders(user);
-  return { date, pending: counts.pending };
+  const followups = await customerReminders(user);
+  return {
+    date,
+    pending:
+      counts.pending +
+      followups.items.filter((i) => i.reminder_status === "pending").length +
+      followups.pending_payments,
+  };
 }
 
 export async function updateReminder(user, id, body, now = localNow()) {

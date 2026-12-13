@@ -311,7 +311,7 @@ test("cadastro, isolamento, Pix manual, aprovação única e renovação", async
           ownerSession,
         )
       ).status,
-      503,
+      409,
     );
     const serviceResult = await request(
       "/business/services",
@@ -441,6 +441,127 @@ test("cadastro, isolamento, Pix manual, aprovação única e renovação", async
     assert.equal(customerOverview.status, 200);
     assert.equal(customerOverview.data.visits.length, 1);
     assert.equal(customerOverview.data.visits[0].notes, undefined);
+
+    // Manual checkout must stay separated from customer and owner authentication.
+    assert.equal((await request("/business/finance")).status, 401);
+    assert.equal(
+      (await request("/business/finance", "GET", undefined, clientSession))
+        .status,
+      401,
+    );
+    assert.equal(
+      (
+        await request(
+          "/business/finance/manual/settings",
+          "PUT",
+          {
+            pix_type: "EMAIL",
+            pix_key: "barbearia@example.test",
+            pix_holder: "Barbearia HTTP",
+            whatsapp: "11999990001",
+            return_days: 20,
+            expiry_days: 3,
+            return_enabled: true,
+          },
+          ownerSession,
+        )
+      ).status,
+      200,
+    );
+    const manualPayment = await request(
+      `/customer/${active.shop.slug}/charges`,
+      "POST",
+      {
+        appointment_id: customerOverview.data.visits[0].id,
+        payment_method: "PIX_MANUAL",
+        amount_cents: 1,
+      },
+      clientSession,
+    );
+    assert.equal(manualPayment.status, 200);
+    assert.equal(manualPayment.data.amount_cents, 4000);
+    assert.equal(manualPayment.data.state, "pending");
+    assert.equal(
+      (
+        await request(
+          `/customer/${active.shop.slug}/manual/${manualPayment.data.id}`,
+          "PATCH",
+          {},
+          clientSession,
+        )
+      ).data.state,
+      "review",
+    );
+    const approvalPath = `/business/finance/manual/charges/${manualPayment.data.id}`;
+    assert.equal(
+      (
+        await request(
+          approvalPath,
+          "PATCH",
+          { action: "approve", confirm_received: true },
+          clientSession,
+        )
+      ).status,
+      401,
+    );
+    assert.equal(
+      (
+        await request(
+          approvalPath,
+          "PATCH",
+          { action: "approve", confirm_received: true },
+          ownerSession,
+          "https://outro.example",
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await request(
+          approvalPath,
+          "PATCH",
+          { action: "approve" },
+          ownerSession,
+        )
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await request(
+          approvalPath,
+          "PATCH",
+          {
+            action: "approve",
+            confirm_received: true,
+            payment_method: "PIX_MANUAL",
+          },
+          ownerSession,
+        )
+      ).data.state,
+      "paid",
+    );
+    assert.equal(
+      (
+        await request(
+          approvalPath,
+          "PATCH",
+          { action: "approve", confirm_received: true },
+          ownerSession,
+        )
+      ).data.state,
+      "paid",
+    );
+    const manualOverview = await request(
+      `/customer/${active.shop.slug}/overview`,
+      "GET",
+      undefined,
+      clientSession,
+    );
+    assert.equal(manualOverview.data.visits[0].payment_status, "paid");
+    assert.equal(manualOverview.data.visits[0].outstanding_cents, 0);
+
     const confirmationPage = await fetch(
       new URL(base).origin +
         `/agenbarber/${active.shop.slug}/agendar/confirmacao/${publicResult.data.token}`,

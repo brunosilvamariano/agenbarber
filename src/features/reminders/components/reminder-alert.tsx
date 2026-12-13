@@ -44,8 +44,8 @@ export function ReminderAlert({ slug }: { slug: string }) {
   const label = error
     ? "Consultar lembretes; atualização indisponível"
     : pending === null
-      ? "Consultar lembretes de amanhã"
-      : `${pending} ${pending === 1 ? "lembrete pendente" : "lembretes pendentes"} para amanhã`;
+      ? "Consultar lembretes e pagamentos"
+      : `${pending} ${pending === 1 ? "lembrete pendente" : "lembretes pendentes"} para conferir`;
   return (
     <Link
       className={styles.alert}

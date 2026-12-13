@@ -1,3 +1,5 @@
+"use client";
+import { paymentMethodLabels } from "@/lib/manual-payments.mjs";
 import {
   CalendarCheck2,
   CalendarDays,
@@ -87,6 +89,12 @@ export function BookingConfirmation({
             <Clock3 size={18} />
             <span>{receipt.duration} minutos de atendimento</span>
           </div>
+          {receipt.payable_cents > 0 && (
+            <p>
+              {paymentMethodLabels[receipt.payment_method] ||
+                "Pagar na barbearia"}
+            </p>
+          )}
           <div className={styles.receiptServices}>
             {receipt.services.map((service, i) => (
               <div key={i}>

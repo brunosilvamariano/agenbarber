@@ -1,3 +1,4 @@
+import { manualChargeDto, endManualPlan } from "./manual-payments.mjs";
 import { randomUUID, randomBytes, timingSafeEqual } from "node:crypto";
 import { database, transaction } from "../../database/connection.mjs";
 import { businessShop } from "../business/access.mjs";
@@ -221,6 +222,7 @@ async function assertRemotePayment(db, conn, payment, accountId, amount) {
   validDate(payment.dueDate);
 }
 function chargeDto(row) {
+  if (row.environment === "manual") return manualChargeDto(row);
   return {
     id: row.id,
     appointment_id: row.appointment_id,
@@ -353,6 +355,7 @@ export async function reconcileCharge(slug, account, id) {
     )
     .get(id, shop.id, account.id);
   if (!row) fail(404, "Cobrança não encontrada.");
+  if (row.environment === "manual") return chargeDto(row);
   if (row.last_synced && Date.now() - row.last_synced < 10000)
     return chargeDto(row);
   const conn = await connection(shop.id);
@@ -688,6 +691,7 @@ export async function cancelMembership(slug, account, id) {
     )
     .get(id, shop.id, account.id);
   if (!member) fail(404, "Plano não encontrado.");
+  if (member.environment === "manual") return endManualPlan(slug, account, id);
   if (member.state === "cancelled") return { ok: true };
   if (!member.provider_id)
     fail(

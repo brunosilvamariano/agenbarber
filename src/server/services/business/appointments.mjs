@@ -288,7 +288,7 @@ export async function saveAppointment(user, body, id) {
           due !== finance.amount_cents &&
           (await db
             .prepare(
-              "SELECT id FROM customer_charges WHERE appointment_id=? AND state<>'failed'",
+              "SELECT id FROM customer_charges WHERE appointment_id=? AND state<>'failed' AND NOT(environment='manual' AND state IN ('pending','rejected','cancelled'))",
             )
             .get(id))
         )
@@ -296,6 +296,11 @@ export async function saveAppointment(user, body, id) {
             409,
             "Este atendimento já possui uma cobrança. Confira o financeiro antes de alterar os serviços ou o valor.",
           );
+        await db
+          .prepare(
+            "UPDATE customer_charges SET amount_cents=?,state=CASE WHEN ?=0 THEN 'cancelled' ELSE 'pending' END WHERE appointment_id=? AND shop_id=? AND environment='manual' AND state IN ('pending','rejected')",
+          )
+          .run(due, due, id, shop.id);
         await db
           .prepare(
             "UPDATE appointment_finance SET amount_cents=?,plan_charge_id=?,plan_discount=?,plan_name=? WHERE appointment_id=?",
@@ -336,7 +341,7 @@ export async function changeAppointmentStatus(user, id, body) {
       body.status === "cancelled" &&
       (await db
         .prepare(
-          "SELECT id FROM customer_charges WHERE appointment_id=? AND state IN ('creating','pending','uncertain')",
+          "SELECT id FROM customer_charges WHERE appointment_id=? AND environment<>'manual' AND state IN ('creating','pending','uncertain')",
         )
         .get(id))
     )
@@ -344,6 +349,12 @@ export async function changeAppointmentStatus(user, id, body) {
         409,
         "Este atendimento possui uma cobrança em aberto. Cancele ou confira a cobrança em Recebimentos antes de cancelar o horário.",
       );
+    if (["cancelled", "no_show"].includes(body.status))
+      await db
+        .prepare(
+          "UPDATE customer_charges SET state='cancelled',review_note='Atendimento encerrado. Combine qualquer devolução diretamente com a barbearia.' WHERE appointment_id=? AND shop_id=? AND environment='manual' AND state IN ('pending','review','rejected')",
+        )
+        .run(id, shop.id);
     await db
       .prepare(
         "UPDATE appointments SET status=?,version=version+1 WHERE id=? AND shop_id=?",

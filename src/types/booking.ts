@@ -15,7 +15,7 @@ export type BookingBarber = {
   service_ids: number[];
 };
 export type BookingCatalog = {
-  shop: BookingShop & { can_book: boolean };
+  shop: BookingShop & { can_book: boolean; pix_configured: boolean };
   services: Omit<Service, "active">[];
   barbers: BookingBarber[];
   booking_window: { from: string; until: string };
@@ -32,6 +32,7 @@ export type BookingQuote = {
   total_cents: number;
 };
 export type BookingReceipt = {
+  payment_method: string;
   payable_cents: number;
   outstanding_cents: number;
   payment_status: string;

@@ -155,7 +155,7 @@ export async function membershipQuote(
   // Benefits are backed by an actual confirmed invoice and its own monthly cycle.
   const cycles = await db
     .prepare(
-      "SELECT c.id,c.cycle_from,c.cycle_until,m.snapshot,m.id AS membership_id FROM customer_charges c JOIN customer_memberships m ON m.id=c.membership_id AND m.shop_id=c.shop_id WHERE c.shop_id=? AND c.account_id=? AND c.state='paid' AND c.cycle_from<=? AND c.cycle_until>? AND c.cycle_until>? ORDER BY c.cycle_from DESC",
+      "SELECT c.id,c.cycle_from,c.cycle_until,COALESCE(c.plan_snapshot,m.snapshot) AS snapshot,m.id AS membership_id FROM customer_charges c JOIN customer_memberships m ON m.id=c.membership_id AND m.shop_id=c.shop_id WHERE c.shop_id=? AND c.account_id=? AND c.state='paid' AND c.cycle_from<=? AND c.cycle_until>? AND c.cycle_until>? ORDER BY c.cycle_from DESC",
     )
     .all(shopId, account.id, date, date, today);
   for (const cycle of cycles) {
@@ -196,7 +196,7 @@ export async function customerMemberships(slug, account) {
     (
       await db
         .prepare(
-          "SELECT id,snapshot,state,created_at FROM customer_memberships WHERE shop_id=? AND account_id=? ORDER BY created_at DESC LIMIT 20",
+          "SELECT id,snapshot,state,environment,created_at FROM customer_memberships WHERE shop_id=? AND account_id=? ORDER BY created_at DESC LIMIT 20",
         )
         .all(shop.id, account.id)
     ).map(async (row) => ({
@@ -207,11 +207,13 @@ export async function customerMemberships(slug, account) {
         (
           await db
             .prepare(
-              "SELECT id,state,cycle_from,cycle_until,amount_cents,due_date FROM customer_charges WHERE membership_id=? AND shop_id=? ORDER BY due_date DESC LIMIT 12",
+              "SELECT id,state,cycle_from,cycle_until,amount_cents,due_date,plan_snapshot FROM customer_charges WHERE membership_id=? AND shop_id=? ORDER BY due_date DESC LIMIT 12",
             )
             .all(row.id, shop.id)
         ).map(async (cycle) => ({
           ...cycle,
+          max_uses: JSON.parse(cycle.plan_snapshot || row.snapshot).max_uses,
+          plan_snapshot: undefined,
           used: (
             await db
               .prepare(

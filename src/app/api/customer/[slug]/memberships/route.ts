@@ -1,10 +1,10 @@
 import { endpoint } from "@/server/http/endpoint.mjs";
 import { requireCustomer } from "@/server/auth/customer-session.mjs";
 import type { EndpointContext } from "@/server/http/context";
-import { subscribePlan } from "@/server/services/customer/payments.mjs";
+import { requestManualPlan } from "@/server/services/customer/manual-payments.mjs";
 export const POST = endpoint(
   async ({ request, params, body }: EndpointContext) =>
-    await subscribePlan(
+    await requestManualPlan(
       params.slug,
       await requireCustomer(request, params.slug),
       body,

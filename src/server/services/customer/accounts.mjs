@@ -152,7 +152,7 @@ export async function customerVisits(slug, account) {
     (
       await db
         .prepare(
-          "SELECT a.id,a.starts_at,a.ends_at,a.status,a.total_cents,a.duration,b.name AS barber_name FROM customer_appointments x JOIN appointments a ON a.id=x.appointment_id AND a.shop_id=? JOIN barbers b ON b.id=a.barber_id WHERE x.account_id=? ORDER BY a.starts_at DESC LIMIT 200",
+          "SELECT a.id,a.starts_at,a.ends_at,a.status,a.total_cents,a.duration,a.payment_method,b.name AS barber_name FROM customer_appointments x JOIN appointments a ON a.id=x.appointment_id AND a.shop_id=? JOIN barbers b ON b.id=a.barber_id WHERE x.account_id=? ORDER BY a.starts_at DESC LIMIT 200",
         )
         .all(shop.id, account.id)
     ).map(async (row) => ({
