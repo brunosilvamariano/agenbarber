@@ -7,6 +7,7 @@ const migrations = [
   "003_auth_limits.sql",
   "004_shop_wallet.sql",
   "005_manual_payments.sql",
+  "006_customer_phone_signup.sql",
 ];
 export const latestMigration = migrations.at(-1);
 export async function migrate(

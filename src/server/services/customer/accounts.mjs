@@ -37,7 +37,7 @@ async function limit(shopId, email) {
 export async function registerCustomer(slug, body) {
   const shop = await customerShop(slug),
     name = text(body.name, "seu nome", 2, 120),
-    email = emailValue(body.email),
+    email = body.email ? emailValue(body.email) : null,
     contact = phone(body.phone);
   const password = text(
     body.password,
@@ -50,7 +50,7 @@ export async function registerCustomer(slug, body) {
     fail(400, "Informe uma data de nascimento válida no formato DD/MM/AAAA.");
   if (birthday && birthday > localNow().slice(0, 10))
     fail(400, "A data de nascimento deve ser anterior a hoje.");
-  await limit(shop.id, email);
+  await limit(shop.id, contact);
   const encoded = hashPassword(password);
   const id = await transaction(async (db) => {
     if (

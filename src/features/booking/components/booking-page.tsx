@@ -629,7 +629,9 @@ export function BookingPage({
                       <div className={styles.accountSummary}>
                         <strong>{customer.account.name}</strong>
                         <span>
-                          {customer.account.email} ·{" "}
+                          {customer.account.email
+                            ? customer.account.email + " · "
+                            : ""}{" "}
                           {displayPhone(customer.account.phone)}
                         </span>
                         <Link href={`/agenbarber/${slug}/cliente`}>
@@ -690,6 +692,7 @@ export function BookingPage({
                     </>
                   ) : (
                     <CustomerAuth
+                      shopName={catalog.shop.name}
                       slug={slug}
                       onAuthenticated={customer.setAccount}
                     />

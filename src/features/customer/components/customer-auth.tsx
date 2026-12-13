@@ -1,5 +1,5 @@
 "use client";
-import { useState, type KeyboardEvent } from "react";
+import { useState, useId, type KeyboardEvent } from "react";
 import {
   ArrowRight,
   Eye,
@@ -8,51 +8,37 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import { BirthdateField } from "@/components/ui/birthdate-field";
 import { PhoneField } from "@/components/ui/phone-field";
-import {
-  phoneDigits,
-  formatPhoneInput,
-  parseBirthdate,
-} from "@/lib/contact.mjs";
-import { localDate } from "@/lib/calendar";
+import { phoneDigits } from "@/lib/contact.mjs";
 import type { CustomerAccount } from "@/types/customer";
 import styles from "../styles/customer.module.css";
 export function CustomerAuth({
   slug,
+  shopName,
   onAuthenticated,
 }: {
   slug: string;
+  shopName: string;
   onAuthenticated: (account: CustomerAccount) => void;
 }) {
   const [register, setRegister] = useState(true),
     [name, setName] = useState(""),
-    [email, setEmail] = useState(""),
     [identifier, setIdentifier] = useState(""),
     [phone, setPhone] = useState(""),
-    [password, setPassword] = useState(""),
-    [birthday, setBirthday] = useState("");
+    [password, setPassword] = useState("");
+  const passwordId = useId();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [visible, setVisible] = useState(false);
   async function authenticate() {
     if (busy) return;
     setError("");
-    if (register && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setError("Informe seu e-mail para continuar.");
-      return;
-    }
-    if (!register && !identifier.trim()) {
-      setError("Informe seu celular com DDD ou seu e-mail.");
+    if (!register && !/^\d{10,11}$/.test(phoneDigits(identifier))) {
+      setError("Informe seu celular com DDD.");
       return;
     }
     if (register && !/^\d{10,11}$/.test(phoneDigits(phone))) {
       setError("Informe seu celular com DDD.");
-      return;
-    }
-    const birthDate = parseBirthdate(birthday);
-    if (register && birthday && (!birthDate || birthDate > localDate())) {
-      setError("Confira sua data de nascimento no formato DD/MM/AAAA.");
       return;
     }
     if (!password || (register && password.length < 10)) {
@@ -68,9 +54,7 @@ export function CustomerAuth({
       await api(
         `/customer/${slug}/${register ? "register" : "login"}`,
         "POST",
-        register
-          ? { name, email, phone, password, birthday }
-          : { identifier, password },
+        register ? { name, phone, password } : { identifier, password },
       );
       const result = await api<{ account: CustomerAccount }>(
         `/customer/${slug}/session`,
@@ -92,7 +76,23 @@ export function CustomerAuth({
     }
   }
   return (
-    <div className={styles.auth} onKeyDown={enter}>
+    <div
+      className={styles.auth}
+      onKeyDown={enter}
+      role="group"
+      aria-label={`Acesso do cliente da ${shopName}`}
+    >
+      <div className={styles.customerWelcome}>
+        <span>SEU ACESSO À {shopName.toLocaleUpperCase("pt-BR")}</span>
+        <h2>
+          {register
+            ? "Um cadastro. Seu cuidado em dia."
+            : "Seu próximo cuidado começa aqui."}
+        </h2>
+        <p>
+          Seus horários, planos e histórico nesta barbearia, em um só lugar.
+        </p>
+      </div>
       <div
         className={styles.authModes}
         role="group"
@@ -103,6 +103,7 @@ export function CustomerAuth({
           aria-pressed={register}
           onClick={() => {
             setRegister(true);
+            setVisible(false);
             setError("");
           }}
         >
@@ -113,6 +114,7 @@ export function CustomerAuth({
           aria-pressed={!register}
           onClick={() => {
             setRegister(false);
+            setVisible(false);
             setError("");
           }}
         >
@@ -137,48 +139,18 @@ export function CustomerAuth({
             />
           </label>
         )}
-        {register ? (
-          <label>
-            E-mail
-            <input
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              maxLength={254}
-              placeholder="voce@exemplo.com"
-            />
-          </label>
-        ) : (
-          <label>
-            Celular ou e-mail
-            <input
-              type="text"
-              autoComplete="username"
-              value={identifier}
-              onChange={(event) => setIdentifier(event.target.value)}
-              onBlur={() => {
-                if (
-                  !identifier.includes("@") &&
-                  /^\d{10,11}$/.test(phoneDigits(identifier))
-                )
-                  setIdentifier(formatPhoneInput(identifier));
-              }}
-              maxLength={254}
-              placeholder="(47) 99999-9999 ou seu e-mail"
-            />
-          </label>
-        )}
-        {register && (
-          <label>
-            WhatsApp com DDD
-            <PhoneField value={phone} onChange={setPhone} />
-          </label>
-        )}
+        <label>
+          Celular com DDD
+          <PhoneField
+            value={register ? phone : identifier}
+            onChange={register ? setPhone : setIdentifier}
+          />
+        </label>
         <label>
           Senha
           <span className={styles.password}>
             <input
+              id={passwordId}
               type={visible ? "text" : "password"}
               autoComplete={register ? "new-password" : "current-password"}
               value={password}
@@ -188,25 +160,26 @@ export function CustomerAuth({
             />
             <button
               type="button"
+              aria-pressed={visible}
+              aria-controls={passwordId}
               aria-label={visible ? "Ocultar senha" : "Mostrar senha"}
               onClick={() => setVisible(!visible)}
             >
               {visible ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
           </span>
+          {register && (
+            <small
+              className={styles.passwordHint}
+              data-ready={password.length >= 10}
+            >
+              {password.length >= 10
+                ? "✓ Comprimento mínimo atingido"
+                : "Use pelo menos 10 caracteres"}{" "}
+              · {password.length}/128
+            </small>
+          )}
         </label>
-        {register && (
-          <label>
-            <span className={styles.labelLine}>
-              Data de nascimento <small>opcional</small>
-            </span>
-            <BirthdateField
-              label="Sua data de nascimento"
-              value={birthday}
-              onChange={setBirthday}
-            />
-          </label>
-        )}
       </fieldset>
       {error && (
         <p className={styles.error} role="alert">

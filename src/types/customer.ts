@@ -2,7 +2,7 @@ import type { HistoryAppointment } from "./business";
 export type CustomerAccount = {
   id: number;
   name: string;
-  email: string;
+  email: string | null;
   phone: string;
   birthday: string | null;
 };

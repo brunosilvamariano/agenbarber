@@ -60,6 +60,43 @@ test("cliente entra por celular ou e-mail com isolamento e proteção a cadastro
         shopName,
         phone: "11999990000",
       });
+    await t.test(
+      "cadastro somente com nome, celular e senha, sem inventar e-mail",
+      async () => {
+        for (const phone of ["47988880001", "47988880002"]) {
+          const token = await registerCustomer("loja-a", {
+            name: "Cliente sem e-mail",
+            phone,
+            password,
+          });
+          const customer = await getCustomer(session(token), "loja-a");
+          assert.equal(customer.email, null);
+          assert.equal(customer.phone, phone);
+          assert.ok(
+            await getCustomer(
+              session(
+                await loginCustomer("loja-a", { identifier: phone, password }),
+              ),
+              "loja-a",
+            ),
+          );
+          assert.equal(await getCustomer(session(token), "loja-b"), null);
+          await assert.rejects(
+            () => loginCustomer("loja-b", { identifier: phone, password }),
+            (e) => e.status === 401,
+          );
+        }
+        await assert.rejects(
+          () =>
+            registerCustomer("loja-a", {
+              name: "Duplicado",
+              phone: "47988880001",
+              password,
+            }),
+          (e) => e.status === 409,
+        );
+      },
+    );
     const signup = {
       name: "Cliente",
       email: "cliente@test.example",

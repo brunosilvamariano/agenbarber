@@ -208,7 +208,11 @@ export function CustomerArea({
               histórico.
             </p>
           )}
-          <CustomerAuth slug={shop.slug} onAuthenticated={setAccount} />
+          <CustomerAuth
+            shopName={shop.name}
+            slug={shop.slug}
+            onAuthenticated={setAccount}
+          />
           {sessionError && <p className={styles.error}>{sessionError}</p>}
         </section>
       ) : (

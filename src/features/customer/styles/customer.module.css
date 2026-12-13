@@ -596,3 +596,47 @@ fieldset.fields {
     font-size: 16px;
   }
 }
+
+.customerWelcome {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 8px;
+}
+.customerWelcome > span {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.3px;
+  color: #526fc2;
+}
+.customerWelcome h2 {
+  font-size: clamp(22px, 3vw, 27px);
+  line-height: 1.35;
+  letter-spacing: -0.6px;
+  color: #263957;
+  margin: 0;
+}
+.customerWelcome p {
+  font-size: 14px;
+  line-height: 1.8;
+  color: #71809b;
+  margin: 0;
+}
+.passwordHint {
+  font-size: 12px !important;
+  line-height: 1.7;
+  color: #71809b;
+}
+.passwordHint[data-ready="true"] {
+  color: #298366;
+}
+.password button {
+  border-radius: 8px;
+}
+.password button:hover {
+  background: #edf2ff;
+}
+.auth input:focus-visible,
+.password button:focus-visible {
+  outline: 3px solid #aebeff;
+  outline-offset: 2px;
+}
